@@ -33,6 +33,8 @@ fun uploadSecret(name: String): String =
         ?: ""
 
 // Play needs a new, higher version code for every upload: pass -Phackdifferent.versionCode=N (or BUILD_NUMBER).
+val googleServerClientId = "689253921795-pt1trs3ss1fk61jmnoce5425m5t8pt7d.apps.googleusercontent.com"
+
 val appVersionCode = (setting("versionCode") ?: System.getenv("BUILD_NUMBER"))?.toIntOrNull() ?: 1
 
 data class BuildEnvironment(
@@ -131,6 +133,10 @@ android {
         buildConfigField("String", "FACEBOOK_APP_ID", "\"${env.facebookAppId}\"")
         buildConfigField("String", "APPLE_SERVICES_ID", "\"${env.appleServicesId}\"")
         buildConfigField("String", "AUDIENCEKIT_ENVIRONMENT", "\"${env.audienceKitEnvironment}\"")
+        // Sign in with Google: the web ("server") OAuth client in GCP project hot-mess-production, which the API
+        // accepts on production and next. Google matches the app by its package and signing SHA-1 against the
+        // project's "Hack Different Android (Play …)" clients, so only Play-signed builds can use it.
+        buildConfigField("String", "GOOGLE_SERVER_CLIENT_ID", "\"$googleServerClientId\"")
         resValue("string", "app_name", env.displayName)
     }
 
@@ -162,6 +168,9 @@ dependencies {
     implementation(libs.androidx.lifecycle.viewmodel.compose)
     implementation(libs.androidx.navigation.compose)
     implementation(libs.androidx.browser)
+    implementation(libs.androidx.credentials)
+    implementation(libs.androidx.credentials.play.services.auth)
+    implementation(libs.googleid)
     // Play Integrity and Play services bring androidx.fragment 1.1.0, which Play Console flags as outdated
     // (production 1.1.0, 2026-11-14). Pin a current one, as Hot Mess does.
     implementation(libs.androidx.fragment)

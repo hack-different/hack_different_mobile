@@ -141,6 +141,30 @@ public final class SessionStore {
         }
     }
 
+    /// Runs one of the web sign-ins (Google, Discord, GitHub) the login screen starts. `work` returns nil when the
+    /// person cancelled.
+    public func signIn(with name: String, _ work: @escaping @MainActor () async throws -> SignInResult?) async {
+        errorMessage = nil
+        sessionEndedBanner = nil
+        state = .signingIn
+        do {
+            guard try await work() != nil else {
+                state = .signedOut
+                return
+            }
+            currentUser = try? await client.me()
+            state = .signedIn
+        } catch ASWebAuthenticationSessionError.canceledLogin {
+            state = .signedOut
+        } catch let error as AudienceKitError {
+            errorMessage = error.message
+            state = .signedOut
+        } catch {
+            errorMessage = error.localizedDescription.isEmpty ? "\(name) sign-in failed." : error.localizedDescription
+            state = .signedOut
+        }
+    }
+
     /// Signs in using an App Store Review code when enabled on the audience.
     public func signInWithReviewCode(_ code: String) async {
         let trimmed = code.trimmingCharacters(in: .whitespacesAndNewlines)
