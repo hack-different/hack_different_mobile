@@ -23,11 +23,13 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -50,6 +52,7 @@ internal const val PRIVACY_URL = "https://audiencekit.com/privacy/"
 @Composable
 fun LoginScreen(appState: HackDifferentAppState) {
     val context = LocalContext.current
+    LaunchedEffect(Unit) { appState.refreshSignInMethods() }
     var showingReviewDialog by remember { mutableStateOf(false) }
     var reviewCode by remember { mutableStateOf("") }
 
@@ -170,17 +173,28 @@ fun LoginScreen(appState: HackDifferentAppState) {
                         Text("Signing in to Hack Different…", style = MaterialTheme.typography.bodyMedium)
                     }
                 } else {
-                    Button(
-                        onClick = { appState.startAppleSignIn(context) },
-                        modifier = Modifier
+                    // Every way Hack Different offers (GET /v1/token/methods), in the order the website shows them.
+                    val methods = appState.signInMethods
+                    val buttons = listOf(
+                        Triple("apple", "Sign in with Apple") { appState.startAppleSignIn(context) },
+                        Triple("google", "Sign in with Google") { appState.signInWithGoogle(context) },
+                        Triple("discord", "Sign in with Discord") { appState.startDiscordSignIn(context) },
+                        Triple("github", "Sign in with GitHub") { appState.startGitHubSignIn(context) },
+                    ).filter { it.first in methods }
+                    buttons.forEachIndexed { index, (_, label, onClick) ->
+                        val modifier = Modifier
                             .fillMaxWidth()
-                            .height(52.dp),
-                        shape = RoundedCornerShape(12.dp),
-                    ) {
-                        Text(
-                            text = "Sign in with Apple",
-                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-                        )
+                            .height(52.dp)
+                        val textStyle = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold)
+                        if (index == 0) {
+                            Button(onClick = onClick, modifier = modifier, shape = RoundedCornerShape(12.dp)) {
+                                Text(text = label, style = textStyle)
+                            }
+                        } else {
+                            OutlinedButton(onClick = onClick, modifier = modifier, shape = RoundedCornerShape(12.dp)) {
+                                Text(text = label, style = textStyle)
+                            }
+                        }
                     }
                 }
 
