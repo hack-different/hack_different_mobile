@@ -9,6 +9,12 @@ import android.location.Location
 import android.location.LocationManager
 import android.net.Uri
 import androidx.browser.customtabs.CustomTabsIntent
+import androidx.credentials.CredentialManager
+import androidx.credentials.CustomCredential
+import androidx.credentials.GetCredentialRequest
+import androidx.credentials.exceptions.GetCredentialCancellationException
+import com.google.android.libraries.identity.googleid.GetGoogleIdOption
+import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -132,6 +138,9 @@ class HackDifferentAppState(
     var connectedDiscord by mutableStateOf<ConnectedDiscord?>(null)
     var isConnectingDiscord by mutableStateOf(false)
     var discordError by mutableStateOf<String?>(null)
+
+    /** The ways Hack Different lets people sign in (GET /v1/token/methods); all four until the API says otherwise. */
+    var signInMethods by mutableStateOf(listOf("apple", "google", "discord", "github"))
 
     /** The GitHub account connected to theirs (Connect GitHub on Profile and Projects); null when none or not loaded. */
     var connectedGitHub by mutableStateOf<ConnectedGitHub?>(null)
@@ -368,11 +377,14 @@ class HackDifferentAppState(
     private fun handleDiscordCallback(url: String) {
         val verifier = discordPrefs.getString("verifier", null)
         if (verifier == null) {
-            discordError = "Connecting Discord took too long. Please try again."
+            if (authState == AuthState.SIGNED_IN) discordError = "Connecting Discord took too long. Please try again."
+            else errorMessage = "Signing in with Discord took too long. Please try again."
             return
         }
-        discordPrefs.edit().remove("verifier").apply()
+        val signingIn = discordPrefs.getBoolean("signIn", false)
+        discordPrefs.edit().remove("verifier").remove("signIn").apply()
         val connection = DiscordConnection(config.baseUrl, appContext.packageName, verifier)
+        if (signingIn) return ticketSignIn("Discord") { client.signInWithDiscord(connection.result(url), connection, it) }
         isConnectingDiscord = true
         scope.launch {
             try {
@@ -396,6 +408,76 @@ class HackDifferentAppState(
         scope.launch { connectedGitHub = runCatching { client.connectedGitHub() }.getOrNull() }
     }
 
+    fun refreshSignInMethods() {
+        scope.launch { client.signInMethods()?.let { signInMethods = it } }
+    }
+
+    /** Sign in with Discord: the same hand-back as Connect Discord, remembered as a sign-in (handleDiscordCallback). */
+    fun startDiscordSignIn(activityContext: Context) {
+        errorMessage = null
+        val connection = DiscordConnection(config.baseUrl, appContext.packageName)
+        discordPrefs.edit().putString("verifier", connection.verifier).putBoolean("signIn", true).apply()
+        CustomTabsIntent.Builder().build().launchUrl(activityContext, Uri.parse(connection.authorizationUrl()))
+    }
+
+    /** Sign in with GitHub: the same hand-back as Connect GitHub, remembered as a sign-in (handleGitHubCallback). */
+    fun startGitHubSignIn(activityContext: Context) {
+        errorMessage = null
+        val connection = GitHubConnection(config.baseUrl, appContext.packageName)
+        gitHubPrefs.edit().putString("verifier", connection.verifier).putBoolean("signIn", true).apply()
+        CustomTabsIntent.Builder().build().launchUrl(activityContext, Uri.parse(connection.authorizationUrl()))
+    }
+
+    /** Sign in with Google: Credential Manager's account sheet, then the ID token to AudienceKit. */
+    fun signInWithGoogle(activityContext: Context) {
+        errorMessage = null
+        authState = AuthState.SIGNING_IN
+        scope.launch {
+            try {
+                val option = GetGoogleIdOption.Builder()
+                    .setFilterByAuthorizedAccounts(false)
+                    .setServerClientId(BuildConfig.GOOGLE_SERVER_CLIENT_ID)
+                    .setAutoSelectEnabled(false)
+                    .build()
+                val request = GetCredentialRequest.Builder().addCredentialOption(option).build()
+                val credential = CredentialManager.create(activityContext).getCredential(activityContext, request).credential
+                if (credential !is CustomCredential || credential.type != GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) {
+                    throw IllegalStateException("Google didn't return an account.")
+                }
+                val google = GoogleIdTokenCredential.createFrom(credential.data)
+                client.signInWithGoogle(google.idToken, DeviceDescription.current(appContext), name = google.displayName)
+                finishSignIn()
+            } catch (e: GetCredentialCancellationException) {
+                authState = AuthState.SIGNED_OUT
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                errorMessage = e.message ?: "Google sign-in failed."
+                authState = AuthState.SIGNED_OUT
+            }
+        }
+    }
+
+    private suspend fun finishSignIn() {
+        currentUser = runCatching { client.me() }.getOrNull()
+        authState = AuthState.SIGNED_IN
+    }
+
+    /** Signs in with a Discord or GitHub hand-back; [signIn] is the SDK call for that one. */
+    private fun ticketSignIn(name: String, signIn: suspend (DeviceDescription) -> Any?) {
+        authState = AuthState.SIGNING_IN
+        scope.launch {
+            try {
+                if (signIn(DeviceDescription.current(appContext)) != null) finishSignIn() else authState = AuthState.SIGNED_OUT
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                errorMessage = e.message ?: "$name sign-in failed."
+                authState = AuthState.SIGNED_OUT
+            }
+        }
+    }
+
     /**
      * Connect GitHub: the audience's GitHub App (hack-different-bot) asks in a Custom Tab, and the API hands the answer
      * back on audiencekit-github://callback (handleIncomingIntent). Projects then shows what's assigned to them.
@@ -410,11 +492,14 @@ class HackDifferentAppState(
     private fun handleGitHubCallback(url: String) {
         val verifier = gitHubPrefs.getString("verifier", null)
         if (verifier == null) {
-            gitHubError = "Connecting GitHub took too long. Please try again."
+            if (authState == AuthState.SIGNED_IN) gitHubError = "Connecting GitHub took too long. Please try again."
+            else errorMessage = "Signing in with GitHub took too long. Please try again."
             return
         }
-        gitHubPrefs.edit().remove("verifier").apply()
+        val signingIn = gitHubPrefs.getBoolean("signIn", false)
+        gitHubPrefs.edit().remove("verifier").remove("signIn").apply()
         val connection = GitHubConnection(config.baseUrl, appContext.packageName, verifier)
+        if (signingIn) return ticketSignIn("GitHub") { client.signInWithGitHub(connection.result(url), connection, it) }
         isConnectingGitHub = true
         scope.launch {
             try {
