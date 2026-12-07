@@ -30,7 +30,7 @@ struct EventDetailScreen: View {
                                 Capsule()
                                     .fill(event.kind == .conference ? Color.purple.opacity(0.18) : Color.blue.opacity(0.18))
                             )
-                            .foregroundStyle(event.kind == .conference ? .purple : .blue)
+                            .foregroundStyle(event.kind == .conference ? Color.readablePurple : Color.readableBlue)
 
                         if let localeName = event.locale?.name ?? event.locale?.label {
                             Text(localeName)
@@ -305,7 +305,7 @@ struct EventDetailScreen: View {
                                 }
                             } icon: {
                                 Image(systemName: "bubble.left.and.bubble.right.fill")
-                                    .foregroundStyle(.indigo)
+                                    .foregroundStyle(Color.readableIndigo)
                             }
                             Spacer()
                             Image(systemName: "arrow.up.right.square")

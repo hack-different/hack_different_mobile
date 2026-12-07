@@ -50,7 +50,7 @@ public final class BrandStore {
     }
 
     /// The asset catalog's AccentColor, used until branding loads.
-    private static let fallbackAccent = RGBAColor(red: 0.345, green: 0.396, blue: 0.949)
+    private static let fallbackAccent = RGBAColor(red: 0.773, green: 0.957, blue: 0.404)
 
     public func loadBranding() async {
         guard !isLoading else { return }

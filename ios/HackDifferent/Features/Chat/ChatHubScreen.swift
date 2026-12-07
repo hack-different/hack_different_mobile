@@ -29,7 +29,7 @@ struct ChatHubScreen: View {
                                     .frame(width: 44, height: 44)
                                 Image(systemName: "bubble.left.and.bubble.right.fill")
                                     .font(.title3)
-                                    .foregroundStyle(.indigo)
+                                    .foregroundStyle(Color.readableIndigo)
                             }
                             VStack(alignment: .leading, spacing: 2) {
                                 Text("Hack Different on Discord")
@@ -81,7 +81,7 @@ struct ChatHubScreen: View {
                                     }
                                 } icon: {
                                     Image(systemName: "number")
-                                        .foregroundStyle(.indigo)
+                                        .foregroundStyle(Color.readableIndigo)
                                 }
                                 Spacer()
                                 Image(systemName: "arrow.up.right.square")

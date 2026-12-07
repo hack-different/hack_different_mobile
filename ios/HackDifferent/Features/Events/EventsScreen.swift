@@ -311,7 +311,7 @@ struct EventRowView: View {
                         Capsule()
                             .fill(event.kind == .conference ? Color.purple.opacity(0.16) : Color.blue.opacity(0.16))
                     )
-                    .foregroundStyle(event.kind == .conference ? .purple : .blue)
+                    .foregroundStyle(event.kind == .conference ? Color.readablePurple : Color.readableBlue)
 
                 if let localeName = event.locale?.name ?? event.locale?.label {
                     Text(localeName)
@@ -391,7 +391,7 @@ struct EventRowView: View {
                     if event.discordLink != nil {
                         Label("Discord", systemImage: "bubble.left.and.bubble.right.fill")
                             .font(.caption2)
-                            .foregroundStyle(.indigo)
+                            .foregroundStyle(Color.readableIndigo)
                     }
 
                     ForEach(event.tags.prefix(3)) { tag in
@@ -407,6 +407,7 @@ struct EventRowView: View {
 }
 
 struct FilterChip: View {
+    @Environment(\.onAccent) private var onAccent
     let title: String
     var systemImage: String? = nil
     let isSelected: Bool
@@ -426,9 +427,9 @@ struct FilterChip: View {
             .padding(.vertical, 6)
             .background(
                 Capsule()
-                    .fill(isSelected ? Color.accentColor : Color(.secondarySystemBackground))
+                    .fill(isSelected ? AnyShapeStyle(.tint) : AnyShapeStyle(Color(.secondarySystemBackground)))
             )
-            .foregroundStyle(isSelected ? Color.white : Color.primary)
+            .foregroundStyle(isSelected ? onAccent : Color.primary)
         }
         .buttonStyle(.plain)
     }

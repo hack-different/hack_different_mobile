@@ -38,7 +38,7 @@ struct VenueDetailScreen: View {
                             Capsule()
                                 .fill(category == .conferenceVenue ? Color.indigo.opacity(0.18) : Color.teal.opacity(0.18))
                         )
-                        .foregroundStyle(category == .conferenceVenue ? .indigo : .teal)
+                        .foregroundStyle(category == .conferenceVenue ? Color.readableIndigo : Color.teal)
 
                         if let localeName = detail?.venue.locale.name ?? initialVenue?.locale.name {
                             Text(localeName)
@@ -173,7 +173,7 @@ struct VenueDetailScreen: View {
                                 }
                             } icon: {
                                 Image(systemName: "bubble.left.and.bubble.right.fill")
-                                    .foregroundStyle(.indigo)
+                                    .foregroundStyle(Color.readableIndigo)
                             }
                             Spacer()
                             Image(systemName: "arrow.up.right.square")
