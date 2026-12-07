@@ -62,6 +62,8 @@
 		<key>NSAllowsLocalNetworking</key>
 		<true/>
 	</dict>
+	<key>NSContactsUsageDescription</key>
+	<string>If you choose to find friends, Hack Different checks your contacts' phone numbers against the community as one-way hashes. Your contacts themselves are never uploaded or stored.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>Hack Different uses your location to surface nearby hackerspaces, conferences, and active venue chats.</string>
 	<key>UIApplicationSceneManifest</key>
