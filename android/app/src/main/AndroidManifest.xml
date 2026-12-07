@@ -52,6 +52,16 @@
                     android:host="callback" />
             </intent-filter>
 
+            <!-- Connect GitHub callback from AudienceKit API (Profile, Projects) -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data
+                    android:scheme="audiencekit-github"
+                    android:host="callback" />
+            </intent-filter>
+
             <!-- Deep link scheme matching iOS hackdifferent:// -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />

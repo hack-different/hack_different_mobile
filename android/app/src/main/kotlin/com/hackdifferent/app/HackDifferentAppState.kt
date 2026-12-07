@@ -22,8 +22,10 @@ import com.audiencekit.AudienceKitException
 import com.audiencekit.AudienceLocale
 import com.audiencekit.Branding
 import com.audiencekit.ConnectedDiscord
+import com.audiencekit.ConnectedGitHub
 import com.audiencekit.DiscordConnection
 import com.audiencekit.GitHubCommunity
+import com.audiencekit.GitHubConnection
 import com.audiencekit.GitHubProject
 import com.audiencekit.GitHubProjectItem
 import com.audiencekit.gitHubCommunity
@@ -79,6 +81,7 @@ class HackDifferentAppState(
     private val appContext = context.applicationContext
     private val applePrefs = appContext.getSharedPreferences("com.hackdifferent.app.apple_signin", Context.MODE_PRIVATE)
     private val discordPrefs = appContext.getSharedPreferences("com.hackdifferent.app.discord_connect", Context.MODE_PRIVATE)
+    private val gitHubPrefs = appContext.getSharedPreferences("com.hackdifferent.app.github_connect", Context.MODE_PRIVATE)
     private val okHttpClient = OkHttpClient()
 
     val config = AppConfig(
@@ -129,6 +132,11 @@ class HackDifferentAppState(
     var connectedDiscord by mutableStateOf<ConnectedDiscord?>(null)
     var isConnectingDiscord by mutableStateOf(false)
     var discordError by mutableStateOf<String?>(null)
+
+    /** The GitHub account connected to theirs (Connect GitHub on Profile and Projects); null when none or not loaded. */
+    var connectedGitHub by mutableStateOf<ConnectedGitHub?>(null)
+    var isConnectingGitHub by mutableStateOf(false)
+    var gitHubError by mutableStateOf<String?>(null)
         private set
     var sessionEndedBanner by mutableStateOf<String?>(null)
         private set
@@ -380,9 +388,53 @@ class HackDifferentAppState(
         }
     }
 
+    fun dismissGitHubError() {
+        gitHubError = null
+    }
+
+    fun refreshConnectedGitHub() {
+        scope.launch { connectedGitHub = runCatching { client.connectedGitHub() }.getOrNull() }
+    }
+
+    /**
+     * Connect GitHub: the audience's GitHub App (hack-different-bot) asks in a Custom Tab, and the API hands the answer
+     * back on audiencekit-github://callback (handleIncomingIntent). Projects then shows what's assigned to them.
+     */
+    fun startGitHubConnect(activityContext: Context) {
+        gitHubError = null
+        val connection = GitHubConnection(config.baseUrl, appContext.packageName)
+        gitHubPrefs.edit().putString("verifier", connection.verifier).apply()
+        CustomTabsIntent.Builder().build().launchUrl(activityContext, Uri.parse(connection.authorizationUrl()))
+    }
+
+    private fun handleGitHubCallback(url: String) {
+        val verifier = gitHubPrefs.getString("verifier", null)
+        if (verifier == null) {
+            gitHubError = "Connecting GitHub took too long. Please try again."
+            return
+        }
+        gitHubPrefs.edit().remove("verifier").apply()
+        val connection = GitHubConnection(config.baseUrl, appContext.packageName, verifier)
+        isConnectingGitHub = true
+        scope.launch {
+            try {
+                if (client.connectGitHub(connection.result(url), connection, DeviceDescription.current(appContext)) != null) {
+                    connectedGitHub = client.connectedGitHub() ?: ConnectedGitHub(null)
+                    currentUser = runCatching { client.me() }.getOrNull() ?: currentUser
+                    refreshGitHub()
+                }
+            } catch (e: Exception) {
+                gitHubError = e.localizedMessage ?: "GitHub didn't connect. Try again."
+            } finally {
+                isConnectingGitHub = false
+            }
+        }
+    }
+
     fun handleIncomingIntent(intent: Intent?) {
         val url = intent?.data?.toString() ?: return
         if (DiscordConnection.isCallbackUrl(url)) return handleDiscordCallback(url)
+        if (GitHubConnection.isCallbackUrl(url)) return handleGitHubCallback(url)
         if (!AppleWebSignIn.isCallbackUrl(url)) return
 
         val savedState = applePrefs.getString("state", null)

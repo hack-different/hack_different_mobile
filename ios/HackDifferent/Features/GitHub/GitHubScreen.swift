@@ -7,6 +7,7 @@
 //
 
 import AudienceKit
+import AudienceKitUI
 import SwiftUI
 
 struct GitHubScreen: View {
@@ -30,6 +31,10 @@ struct GitHubScreen: View {
                         Text(GitHubCopy.connectToSeeYourWork)
                             .font(.subheadline)
                             .foregroundStyle(.secondary)
+                        ConnectGitHubButton(client: appModel.client,
+                                            device: appModel.configuration.currentDeviceDescription()) { _ in
+                            await load()
+                        }
                     } else if myItems.isEmpty {
                         Text(GitHubCopy.nothingAssigned)
                             .font(.subheadline)
