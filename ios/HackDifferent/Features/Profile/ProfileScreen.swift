@@ -90,6 +90,16 @@ struct ProfileScreen: View {
                     Text(ConnectDiscordCopy.explanation)
                 }
 
+                // Connect GitHub, so Projects can show the issues and pull requests assigned to them.
+                Section {
+                    ConnectGitHubButton(client: appModel.client,
+                                        device: appModel.configuration.currentDeviceDescription()) { _ in
+                        await appModel.session.refreshProfile()
+                    }
+                } footer: {
+                    Text(ConnectGitHubCopy.explanation)
+                }
+
                 Section("About") {
                     Link(destination: AppFeatures.termsURL) {
                         Label("Terms of Use", systemImage: "doc.text")

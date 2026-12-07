@@ -40,6 +40,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.audiencekit.AudienceKitSDK
 import com.audiencekit.ConnectDiscordCopy
+import com.audiencekit.ConnectGitHubCopy
 import com.audiencekit.DeleteAccountCopy
 import com.hackdifferent.app.HackDifferentAppState
 import kotlinx.coroutines.launch
@@ -52,7 +53,10 @@ fun ProfileScreen(appState: HackDifferentAppState) {
     var deleteError by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
-    LaunchedEffect(Unit) { appState.refreshConnectedDiscord() }
+    LaunchedEffect(Unit) {
+        appState.refreshConnectedDiscord()
+        appState.refreshConnectedGitHub()
+    }
     val user = appState.currentUser
     var selectedEvent by remember { mutableStateOf<ConferenceEvent?>(null) }
     val attendingEvents = appState.events.filter { it.rsvpState == RSVPState.ATTENDING || it.rsvpState == RSVPState.MAYBE }
@@ -67,6 +71,7 @@ fun ProfileScreen(appState: HackDifferentAppState) {
             onRefresh = {
                 appState.refreshAll()
                 appState.refreshConnectedDiscord()
+                appState.refreshConnectedGitHub()
             },
             modifier = Modifier
                 .fillMaxSize()
@@ -173,6 +178,29 @@ fun ProfileScreen(appState: HackDifferentAppState) {
                     }
                     Text(
                         text = ConnectDiscordCopy.EXPLANATION,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+
+            // Connect GitHub, so Projects can show the issues and pull requests assigned to them.
+            Card(
+                shape = RoundedCornerShape(16.dp),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    val gitHub = appState.connectedGitHub
+                    if (gitHub != null) {
+                        InfoRow(ConnectGitHubCopy.CONNECTED_LABEL, gitHub.username?.let { "@$it" } ?: ConnectGitHubCopy.CONNECTED)
+                    } else {
+                        ConnectGitHubButton(appState)
+                    }
+                    Text(
+                        text = ConnectGitHubCopy.EXPLANATION,
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -294,6 +322,8 @@ fun ProfileScreen(appState: HackDifferentAppState) {
         )
     }
 
+    GitHubErrorDialog(appState)
+
     deleteError?.let { message ->
         AlertDialog(
             onDismissRequest = { deleteError = null },
@@ -318,6 +348,31 @@ private fun InfoRow(label: String, value: String) {
         Text(
             text = value,
             style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+        )
+    }
+}
+
+/** Connect GitHub (Profile, and Projects' "assigned to you" before it's connected). */
+@Composable
+fun ConnectGitHubButton(appState: HackDifferentAppState, modifier: Modifier = Modifier.fillMaxWidth()) {
+    val context = LocalContext.current
+    OutlinedButton(
+        onClick = { appState.startGitHubConnect(context) },
+        enabled = !appState.isConnectingGitHub,
+        modifier = modifier,
+    ) {
+        Text(if (appState.isConnectingGitHub) "Connecting…" else ConnectGitHubCopy.CONNECT)
+    }
+}
+
+@Composable
+fun GitHubErrorDialog(appState: HackDifferentAppState) {
+    appState.gitHubError?.let { message ->
+        AlertDialog(
+            onDismissRequest = { appState.dismissGitHubError() },
+            title = { Text(ConnectGitHubCopy.FAILED_TITLE) },
+            text = { Text(message) },
+            confirmButton = { TextButton(onClick = { appState.dismissGitHubError() }) { Text("OK") } },
         )
     }
 }

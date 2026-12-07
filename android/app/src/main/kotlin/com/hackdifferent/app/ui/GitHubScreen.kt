@@ -88,7 +88,13 @@ fun GitHubScreen(appState: HackDifferentAppState) {
 
             item { SectionTitle(GitHubCopy.MY_WORK) }
             when {
-                community?.viewerLogin == null -> item { Hint(GitHubCopy.CONNECT_TO_SEE_YOUR_WORK) }
+                community?.viewerLogin == null -> item {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Hint(GitHubCopy.CONNECT_TO_SEE_YOUR_WORK)
+                        ConnectGitHubButton(appState)
+                        GitHubErrorDialog(appState)
+                    }
+                }
                 appState.myGitHubItems.isEmpty() -> item { Hint(GitHubCopy.NOTHING_ASSIGNED) }
                 else -> items(appState.myGitHubItems, key = { "mine-${it.id}" }) { item ->
                     GitHubItemCard(item, showsStatus = true) { url -> appState.openExternalUrl(context, url) }
