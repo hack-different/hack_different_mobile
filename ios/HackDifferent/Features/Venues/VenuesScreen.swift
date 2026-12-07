@@ -276,7 +276,7 @@ struct VenueRowView: View {
                     Capsule()
                         .fill(category == .conferenceVenue ? Color.indigo.opacity(0.16) : Color.teal.opacity(0.16))
                 )
-                .foregroundStyle(category == .conferenceVenue ? .indigo : .teal)
+                .foregroundStyle(category == .conferenceVenue ? Color.readableIndigo : Color.teal)
 
                 if let localeName = venue.locale.name ?? venue.locale.label {
                     Text(localeName)

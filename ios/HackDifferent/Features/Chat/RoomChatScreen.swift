@@ -341,6 +341,7 @@ private struct StatusBannerView: View {
 }
 
 private struct ChatMessageBubble: View {
+    @Environment(\.onAccent) private var onAccent
     let message: ChatMessage
     let isMine: Bool
     let onDelete: () -> Void
@@ -367,7 +368,7 @@ private struct ChatMessageBubble: View {
                     if let sentAt = message.sentAt {
                         Text(sentAt, style: .time)
                             .font(.caption2)
-                            .foregroundStyle(.tertiary)
+                            .foregroundStyle(.secondary)
                     }
                 }
 
@@ -383,9 +384,9 @@ private struct ChatMessageBubble: View {
                 .padding(.vertical, 8)
                 .background(
                     RoundedRectangle(cornerRadius: 14, style: .continuous)
-                        .fill(isMine ? Color.accentColor : Color(.secondarySystemBackground))
+                        .fill(isMine ? AnyShapeStyle(.tint) : AnyShapeStyle(Color(.secondarySystemBackground)))
                 )
-                .foregroundStyle(isMine ? Color.white : Color.primary)
+                .foregroundStyle(isMine ? onAccent : Color.primary)
                 .contextMenu {
                     if isMine {
                         Button(role: .destructive, action: onDelete) {
