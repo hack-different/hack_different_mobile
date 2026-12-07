@@ -12,8 +12,8 @@ set -euo pipefail
 AUDIENCE_ID=2416ce6c-f28a-4460-8b6f-840f3c0027c9
 ORGANIZATION=hack-different
 
-app_id=${1:?GitHub App ID (numeric, from the App's General page)}
-client_id=${2:?Client ID (from the App's General page)}
+app_id=${1:?GitHub App ID (numeric, from the App General page)}
+client_id=${2:?Client ID (from the App General page)}
 key_file=${3:?Path to the private key .pem you generated}
 heroku_app=${4:-audience-kit}
 
