@@ -33,6 +33,6 @@ public data class AppConfig(
         public const val DEFAULT_AUDIENCE_ID: String = "2416ce6c-f28a-4460-8b6f-840f3c0027c9"
         public const val DEFAULT_AUDIENCE_HOST: String = "hack-different.admin.audiencekit.com"
         public const val DEFAULT_FACEBOOK_APP_ID: String = "713525445368431"
-        public const val DEFAULT_APPLE_SERVICES_ID: String = "com.hackdifferent.app"
+        public const val DEFAULT_APPLE_SERVICES_ID: String = "com.hackdifferent.signin"
     }
 }
