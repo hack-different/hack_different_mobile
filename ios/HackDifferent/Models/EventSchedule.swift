@@ -59,14 +59,24 @@ struct EventRun: Hashable, Sendable {
         return (start..<lastDay).formatted(Date.IntervalFormatStyle().month(.abbreviated).day().year())
     }
 
-    /// For its page: the days with their weekdays, or the day with its hours.
-    func longText(calendar: Calendar = .current) -> String {
-        if isMultiDay(calendar: calendar) {
-            return (start..<lastDay)
-                .formatted(Date.IntervalFormatStyle().weekday(.abbreviated).month(.abbreviated).day().year())
+    /// For its page: the days with their weekdays, or the one day. Its hours are ``hoursText(calendar:)``.
+    func dayText(calendar: Calendar = .current) -> String {
+        guard isMultiDay(calendar: calendar) else {
+            return start.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day().year())
         }
-        guard let end else { return start.formatted(date: .complete, time: .shortened) }
-        return "\(start.formatted(date: .complete, time: .omitted)), \((start..<end).formatted(date: .omitted, time: .shortened))"
+        return (start..<lastDay)
+            .formatted(Date.IntervalFormatStyle().weekday(.abbreviated).month(.abbreviated).day().year())
+    }
+
+    /// "10:00 – 11:00 AM", or just when it starts without an end. Never dates: a party past midnight is
+    /// "9:00 PM – 2:00 AM", where the system's own interval would spell out both days.
+    func hoursText(calendar: Calendar = .current) -> String {
+        let from = start.formatted(date: .omitted, time: .shortened)
+        guard let end else { return from }
+        guard calendar.isDate(start, inSameDayAs: end) else {
+            return "\(from) – \(end.formatted(date: .omitted, time: .shortened))"
+        }
+        return (start..<end).formatted(date: .omitted, time: .shortened)
     }
 }
 

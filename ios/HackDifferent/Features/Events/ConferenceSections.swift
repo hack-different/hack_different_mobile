@@ -6,6 +6,21 @@
 import AudienceKit
 import SwiftUI
 
+/// A label with its icon right beside its words. In a list, the system's own style lines icons up in a wide column,
+/// which leaves gaps in badges and in a row's small print.
+struct CompactLabelStyle: LabelStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        HStack(spacing: 4) {
+            configuration.icon
+            configuration.title
+        }
+    }
+}
+
+extension LabelStyle where Self == CompactLabelStyle {
+    static var compact: CompactLabelStyle { CompactLabelStyle() }
+}
+
 /// One session on a conference's schedule: its hours and name.
 struct SessionRow: View {
     let session: EventSummary
@@ -17,7 +32,7 @@ struct SessionRow: View {
         VStack(alignment: .leading, spacing: 2) {
             HStack(spacing: 8) {
                 if let run {
-                    Text(hours(run))
+                    Text(run.hoursText())
                         .font(.caption.monospacedDigit())
                         .foregroundStyle(.secondary)
                     if run.isOn(at: now) {
@@ -31,11 +46,6 @@ struct SessionRow: View {
                 .font(.subheadline.weight(.semibold))
         }
         .accessibilityElement(children: .combine)
-    }
-
-    private func hours(_ run: EventRun) -> String {
-        guard let end = run.end else { return run.start.formatted(date: .omitted, time: .shortened) }
-        return (run.start..<end).formatted(date: .omitted, time: .shortened)
     }
 }
 

@@ -387,7 +387,9 @@ struct EventRowView: View {
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
+            }
 
+            if !event.venueDisplayName.isEmpty {
                 Label(event.venueDisplayName, systemImage: "mappin.and.ellipse")
                     .font(.caption)
                     .foregroundStyle(.secondary)
@@ -422,6 +424,7 @@ struct EventRowView: View {
                 }
             }
         }
+        .labelStyle(.compact)
         .padding(.vertical, 4)
     }
 }

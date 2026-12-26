@@ -30,6 +30,7 @@ struct EventDetailScreen: View {
                 VStack(alignment: .leading, spacing: 12) {
                     HStack(spacing: 8) {
                         Label(event.badgeLabel, systemImage: event.badgeSystemImage)
+                            .labelStyle(.compact)
                             .font(.caption.weight(.semibold))
                             .padding(.horizontal, 10)
                             .padding(.vertical, 4)
@@ -50,6 +51,7 @@ struct EventDetailScreen: View {
                                 ?? appModel.venues.first(where: { $0.id == event.venue?.id })?.location?.coordinate
                         ) {
                             Label(distance, systemImage: "location.fill")
+                                .labelStyle(.compact)
                                 .font(.caption.weight(.medium))
                                 .foregroundStyle(.teal)
                         }
@@ -61,7 +63,10 @@ struct EventDetailScreen: View {
                     if let run {
                         Label {
                             VStack(alignment: .leading, spacing: 2) {
-                                Text(run.longText())
+                                Text(run.dayText())
+                                if !run.isMultiDay() {
+                                    Text(run.hoursText())
+                                }
                                 if let progress = run.progress(at: now) {
                                     Text(progress)
                                         .font(.caption.weight(.semibold))
@@ -330,14 +335,14 @@ struct EventDetailScreen: View {
                         } label: {
                             Label {
                                 VStack(alignment: .leading, spacing: 2) {
-                                    Text("\(event.name) / \(venue.name) Live Chat")
+                                    Text("Live Chat at \(venue.name)")
                                         .font(.subheadline.weight(.semibold))
                                     Text("Real-time room for attendees & speakers")
                                         .font(.caption)
                                         .foregroundStyle(.secondary)
                                 }
                             } icon: {
-                                Image(systemName: "bubble.left.and.exclamationmark.bubble.right.fill")
+                                Image(systemName: "bubble.left.and.bubble.right.fill")
                                     .foregroundStyle(.tint)
                             }
                         }
@@ -351,7 +356,9 @@ struct EventDetailScreen: View {
                         }
                     }
 
-                    CommunityChatLinks(event.communityChats)
+                    CommunityChatLinks(event.communityChats) { link in
+                        Label(link.joinTitle, systemImage: link.symbolName)
+                    }
 
                     // Its own links come first; this is for one whose description has the only invite.
                     if !event.communityChats.contains(where: \.isDiscord), let discord = event.discordLink {

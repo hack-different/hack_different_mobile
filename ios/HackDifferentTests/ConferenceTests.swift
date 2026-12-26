@@ -74,6 +74,10 @@ struct ConferenceTests {
         let party = try #require(EventRun(start: august(6, 21), end: august(7, 2)))
         #expect(!party.isMultiDay())
         #expect(party.progress(at: august(7, 1)) == "Happening now")
+        // Its hours only: no dates, though it crosses midnight.
+        let hours = [party.start, august(7, 2)].map { $0.formatted(date: .omitted, time: .shortened) }
+        #expect(party.hoursText() == hours.joined(separator: " – "))
+        #expect(!party.hoursText().contains("2027"))
 
         // Listings that end at midnight don't take in the next day.
         let listed = try #require(EventRun(start: august(5, 0), end: august(9, 0)))
@@ -88,7 +92,7 @@ struct ConferenceTests {
             #expect(run.end == nil)
             #expect(run.progress(at: august(5, 10)) == nil)
             #expect(run.dayCount() == 1)
-            #expect(!run.longText().isEmpty)
+            #expect(run.hoursText() == run.start.formatted(date: .omitted, time: .shortened))
         }
     }
 
