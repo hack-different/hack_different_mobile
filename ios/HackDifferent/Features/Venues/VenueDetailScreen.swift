@@ -189,7 +189,7 @@ struct VenueDetailScreen: View {
                                 openURL(url)
                             } label: {
                                 HStack {
-                                    Label(link.displayLabel, systemImage: link.systemImage)
+                                    Label(link.displayLabel, systemImage: link.symbolName)
                                         .font(.subheadline)
                                     Spacer()
                                     Image(systemName: "arrow.up.right.square")

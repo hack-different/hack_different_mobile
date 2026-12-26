@@ -19,6 +19,8 @@ public final class LocationService: NSObject, @preconcurrency CLLocationManagerD
     private let client: AudienceKitClient
     private let manager = CLLocationManager()
     private var pendingOptInRequest = false
+    /// Callers waiting in ``checkIn()`` for the next fix; nil when there won't be one.
+    private var fixWaiters: [CheckedContinuation<Coordinate?, Never>] = []
 
     public private(set) var authorizationStatus: CLAuthorizationStatus
     public private(set) var currentCoordinate: Coordinate?
@@ -66,6 +68,35 @@ public final class LocationService: NSObject, @preconcurrency CLLocationManagerD
         @unknown default:
             break
         }
+    }
+
+    /// Tells the API where the person is, once, so the venue they're at takes their questions and door codes. Asks for
+    /// permission first when the app doesn't have it. Only ever called for a button they pressed or a code they gave.
+    @discardableResult
+    public func checkIn() async throws -> WhereYouAre {
+        guard let coordinate = await freshCoordinate() else {
+            throw CheckInError(isDenied: isDenied)
+        }
+        return try await client.reportLocation(coordinate)
+    }
+
+    private func freshCoordinate() async -> Coordinate? {
+        authorizationStatus = manager.authorizationStatus
+        guard !isDenied else { return nil }
+        return await withCheckedContinuation { continuation in
+            fixWaiters.append(continuation)
+            if isAuthorized {
+                manager.requestLocation()
+            } else {
+                requestOptIn()
+            }
+        }
+    }
+
+    private func finishFix(_ coordinate: Coordinate?) {
+        let waiters = fixWaiters
+        fixWaiters = []
+        for waiter in waiters { waiter.resume(returning: coordinate) }
     }
 
     private func requestCurrentLocation() {
@@ -150,12 +181,14 @@ public final class LocationService: NSObject, @preconcurrency CLLocationManagerD
         } else if isDenied {
             pendingOptInRequest = false
             isLocating = false
+            finishFix(nil)
         }
     }
 
     public func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
         guard let latest = locations.last else {
             isLocating = false
+            finishFix(nil)
             return
         }
         let coordinate = Coordinate(
@@ -163,6 +196,7 @@ public final class LocationService: NSObject, @preconcurrency CLLocationManagerD
             longitude: latest.coordinate.longitude
         )
         currentCoordinate = coordinate
+        finishFix(coordinate)
 
         Task { @MainActor in
             if let resolved = try? await client.closestLocale(near: coordinate) {
@@ -174,9 +208,21 @@ public final class LocationService: NSObject, @preconcurrency CLLocationManagerD
 
     public func locationManager(_ manager: CLLocationManager, didFailWithError error: any Error) {
         isLocating = false
+        finishFix(nil)
         if let clError = error as? CLError, clError.code == .locationUnknown {
             return
         }
         locationError = error.localizedDescription
+    }
+}
+
+/// Why ``LocationService/checkIn()`` couldn't say where the person is.
+struct CheckInError: LocalizedError {
+    let isDenied: Bool
+
+    var errorDescription: String? {
+        isDenied
+            ? "Location is off for Hack Different. Turn it on in Settings to check in."
+            : "Couldn't find where you are. Try again in a moment."
     }
 }

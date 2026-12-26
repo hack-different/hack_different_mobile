@@ -20,6 +20,9 @@ struct HackDifferentApp: App {
                 .task {
                     await appModel.start()
                 }
+                .onOpenURL { url in
+                    Task { await appModel.open(url) }
+                }
         }
     }
 }

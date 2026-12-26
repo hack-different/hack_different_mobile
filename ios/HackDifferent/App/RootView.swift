@@ -24,10 +24,20 @@ struct RootView: View {
                             await appModel.refreshCatalog()
                         }
                     }
+                    .task { await appModel.openWaitingDoor() }
             }
         }
         .tint(appModel.brand.accentColor(for: colorScheme))
         .environment(\.onAccent, appModel.brand.onAccentColor(for: colorScheme))
+        .alert(
+            "That Door Code Didn't Work",
+            isPresented: Binding(get: { appModel.doorLinkError != nil }, set: { if !$0 { appModel.doorLinkError = nil } }),
+            presenting: appModel.doorLinkError
+        ) { _ in
+            Button("OK", role: .cancel) {}
+        } message: { message in
+            Text(message)
+        }
     }
 }
 

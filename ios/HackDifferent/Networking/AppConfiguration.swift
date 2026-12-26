@@ -33,7 +33,7 @@ public struct AppConfiguration: Sendable, Hashable {
         environment: AudienceKitEnvironment = .production,
         coverPassPrefix: String = "HMC1",
         feeLabel: String = "Hack Different fee",
-        marketingVersion: String = "1.0.0",
+        marketingVersion: String = "1.1.0",
         buildNumber: String = "1"
     ) {
         self.baseURL = baseURL
@@ -62,7 +62,7 @@ public struct AppConfiguration: Sendable, Hashable {
 
         let coverPassPrefix = Self.nonEmpty(info["AudienceKitCoverPassPrefix"] as? String) ?? "HMC1"
         let feeLabel = Self.nonEmpty(info["AudienceKitFeeLabel"] as? String) ?? "Hack Different fee"
-        let marketingVersion = Self.nonEmpty(info["CFBundleShortVersionString"] as? String) ?? "1.0.0"
+        let marketingVersion = Self.nonEmpty(info["CFBundleShortVersionString"] as? String) ?? "1.1.0"
         let buildNumber = Self.nonEmpty(info["CFBundleVersion"] as? String) ?? "1"
 
         return AppConfiguration(
