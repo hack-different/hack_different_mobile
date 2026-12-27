@@ -21,11 +21,16 @@ extension SocialLink {
         return false
     }
 
-    public var systemImage: String {
+    /// Its SF Symbol in this app. Not `systemImage`: AudienceKitUI has one of those, and a file importing both
+    /// couldn't tell them apart.
+    public var symbolName: String {
         if isDiscord { return "bubble.left.and.bubble.right.fill" }
         switch provider.lowercased() {
         case "github": return "chevron.left.forwardslash.chevron.right"
         case "mastodon", "bluesky", "threads", "x", "twitter": return "at"
+        case "matrix": return "square.grid.3x3.fill"
+        case "irc": return "number"
+        case "mailing_list": return "envelope.fill"
         case "youtube": return "play.rectangle.fill"
         case "instagram": return "camera.fill"
         default: return "link"

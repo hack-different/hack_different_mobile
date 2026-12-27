@@ -87,6 +87,12 @@ public struct ConferenceEvent: Codable, Hashable, Sendable, Identifiable {
     public let ticketURL: URL?
     public let ticketOffers: [AdmissionOffer]
     public let coverCharge: CoverCharge?
+    /// The conference this is a session of; nil for an event standing on its own.
+    public let parentEvent: EventSummary?
+    /// A conference's sessions still to come or under way, soonest first. Only its own page's request asks for them.
+    public let sessions: [EventSummary]
+    /// Its links out: its Discord, Matrix space, IRC channel, mailing list and photo albums. Also only from its page.
+    public let socialLinks: [SocialLink]
 
     public init(
         id: String,
@@ -109,7 +115,10 @@ public struct ConferenceEvent: Codable, Hashable, Sendable, Identifiable {
         lineup: [EventPerson] = [],
         ticketURL: URL? = nil,
         ticketOffers: [AdmissionOffer] = [],
-        coverCharge: CoverCharge? = nil
+        coverCharge: CoverCharge? = nil,
+        parentEvent: EventSummary? = nil,
+        sessions: [EventSummary] = [],
+        socialLinks: [SocialLink] = []
     ) {
         self.id = id
         self.name = name
@@ -132,6 +141,9 @@ public struct ConferenceEvent: Codable, Hashable, Sendable, Identifiable {
         self.ticketURL = ticketURL
         self.ticketOffers = ticketOffers
         self.coverCharge = coverCharge
+        self.parentEvent = parentEvent
+        self.sessions = sessions
+        self.socialLinks = socialLinks
     }
 
     /// Maps an SDK ``Event`` into the view model.
@@ -157,8 +169,29 @@ public struct ConferenceEvent: Codable, Hashable, Sendable, Identifiable {
             lineup: event.lineup ?? [],
             ticketURL: event.ticketURL,
             ticketOffers: event.ticketOffers ?? [],
-            coverCharge: event.coverCharge
+            coverCharge: event.coverCharge,
+            parentEvent: event.parentEvent,
+            sessions: event.childEvents ?? [],
+            socialLinks: event.socialLinks ?? []
         )
+    }
+
+    /// What's known of a linked event (a session, or the conference it's part of) until its own page loads. The
+    /// venue's name is empty, not "To be announced", since it isn't known yet.
+    init(_ summary: EventSummary, partOf parent: EventSummary? = nil) {
+        self.init(
+            id: summary.id,
+            name: summary.name ?? "Untitled Event",
+            startAt: summary.startAt,
+            endAt: summary.endAt,
+            venueDisplayName: "",
+            parentEvent: parent
+        )
+    }
+
+    /// The same event as another one links to it.
+    public var summary: EventSummary {
+        EventSummary(id: id, name: name, startAt: startAt, endAt: endAt)
     }
 
     /// Maps an SDK ``EventSeries`` (a recurring meetup) into the view model.
@@ -183,16 +216,34 @@ public struct ConferenceEvent: Codable, Hashable, Sendable, Identifiable {
     }
 
     public var kind: EventKind {
-        let tagNames = tags.map { $0.name.lowercased() }
-        let loweredName = name.lowercased()
-        if tagNames.contains(where: { $0.contains("con") || $0.contains("conference") || $0.contains("summit") || $0.contains("ctf") })
-            || loweredName.contains("con") || loweredName.contains("conference") || loweredName.contains("summit") || loweredName.contains("bsides") || loweredName.contains("defcon") {
+        // A conference's own talks and parties aren't conferences, whatever they're called.
+        if parentEvent != nil { return .meetup }
+        if !sessions.isEmpty { return .conference }
+        if ConferenceName.matches(name) || tags.contains(where: { ConferenceName.matches($0.name) }) {
             return .conference
         }
         if let startAt, let endAt, endAt.timeIntervalSince(startAt) >= 8 * 3600 {
             return .conference
         }
         return .meetup
+    }
+
+    /// "Conference", "Meetup", or "Session" for one that's part of a conference.
+    public var badgeLabel: String {
+        parentEvent == nil ? kind.badgeLabel : "Session"
+    }
+
+    public var badgeSystemImage: String {
+        parentEvent == nil ? kind.systemImage : "calendar.day.timeline.left"
+    }
+
+    /// Its community chats elsewhere, for Join buttons.
+    public var communityChats: [SocialLink] {
+        socialLinks.filter { $0.isCommunityChat && $0.link != nil }
+    }
+
+    public var photoAlbums: [SocialLink] {
+        socialLinks.filter { $0.isPhotoAlbum && $0.link != nil }
     }
 
     public var hasTicketing: Bool {
@@ -213,6 +264,7 @@ public struct ConferenceEvent: Codable, Hashable, Sendable, Identifiable {
     public var discordLink: DiscordChannelLink? {
         DiscordChannelLink.resolve(
             title: "\(name) Discord",
+            socialLinks: socialLinks,
             description: description,
             sourceURL: sourceUrl
         )

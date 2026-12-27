@@ -60,6 +60,13 @@ struct RoomChatScreen: View {
                                     description: Text("Start the conversation in \(room.displayName).")
                                 )
                                 .padding(.top, 48)
+                            } else if viewModel.visibleMessages.isEmpty && viewModel.isReadOnly {
+                                ContentUnavailableView(
+                                    "Nothing Here Yet",
+                                    systemImage: "bubble.left.and.bubble.right",
+                                    description: Text("New messages in \(room.displayName)'s Discord channel show up here.")
+                                )
+                                .padding(.top, 48)
                             } else {
                                 ForEach(viewModel.visibleMessages) { message in
                                     ChatMessageBubble(

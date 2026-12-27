@@ -4,6 +4,7 @@
 //
 
 import AudienceKit
+import AudienceKitUI
 import SwiftUI
 
 struct EventDetailScreen: View {
@@ -15,6 +16,12 @@ struct EventDetailScreen: View {
     @State private var isPurchasingCover = false
     @State private var purchasedPass: Admission?
     @State private var errorMessage: String?
+    @State private var now = Date.now
+    @State private var stage: StageNow?
+    @State private var hasQuestions = false
+    @State private var isAddingToCalendar = false
+
+    private var run: EventRun? { EventRun(start: event.startAt, end: event.endAt) }
 
     var body: some View {
         List {
@@ -22,7 +29,8 @@ struct EventDetailScreen: View {
             Section {
                 VStack(alignment: .leading, spacing: 12) {
                     HStack(spacing: 8) {
-                        Label(event.kind.badgeLabel, systemImage: event.kind.systemImage)
+                        Label(event.badgeLabel, systemImage: event.badgeSystemImage)
+                            .labelStyle(.compact)
                             .font(.caption.weight(.semibold))
                             .padding(.horizontal, 10)
                             .padding(.vertical, 4)
@@ -43,6 +51,7 @@ struct EventDetailScreen: View {
                                 ?? appModel.venues.first(where: { $0.id == event.venue?.id })?.location?.coordinate
                         ) {
                             Label(distance, systemImage: "location.fill")
+                                .labelStyle(.compact)
                                 .font(.caption.weight(.medium))
                                 .foregroundStyle(.teal)
                         }
@@ -51,12 +60,19 @@ struct EventDetailScreen: View {
                     Text(event.name)
                         .font(.title2.bold())
 
-                    if let startAt = event.startAt {
+                    if let run {
                         Label {
-                            if let endAt = event.endAt {
-                                Text("\(startAt.formatted(date: .abbreviated, time: .shortened)) – \(endAt.formatted(date: .abbreviated, time: .shortened))")
-                            } else {
-                                Text(startAt.formatted(date: .complete, time: .shortened))
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(run.dayText())
+                                if !run.isMultiDay() {
+                                    Text(run.hoursText())
+                                }
+                                if let progress = run.progress(at: now) {
+                                    Text(progress)
+                                        .font(.caption.weight(.semibold))
+                                        .foregroundStyle(.green)
+                                        .accessibilityIdentifier("event.progress")
+                                }
                             }
                         } icon: {
                             Image(systemName: "clock.fill")
@@ -90,7 +106,7 @@ struct EventDetailScreen: View {
                                     .foregroundStyle(.tint)
                             }
                         }
-                    } else {
+                    } else if !event.venueDisplayName.isEmpty {
                         Label(event.venueDisplayName, systemImage: "mappin.and.ellipse")
                             .font(.subheadline)
                             .foregroundStyle(.secondary)
@@ -115,11 +131,53 @@ struct EventDetailScreen: View {
                 .padding(.vertical, 4)
             }
 
+            if let parent = event.parentEvent {
+                Section {
+                    NavigationLink {
+                        EventDetailScreen(event: ConferenceEvent(parent))
+                    } label: {
+                        Label("Part of \(parent.name ?? "a conference")", systemImage: "ticket.fill")
+                            .font(.subheadline.weight(.semibold))
+                    }
+                    .accessibilityIdentifier("event.parent")
+                }
+            }
+
+            if let stage, !stage.isEmpty, let venue = event.venue {
+                StageNowSection(stage: stage, venueName: venue.name)
+            }
+
+            if hasQuestions, let venue = event.venue {
+                Section {
+                    LiveQaSection(session: appModel.client, venueID: venue.id)
+                        .padding(.vertical, 12)
+                        .listRowInsets(EdgeInsets())
+                    CheckInButton(venueID: venue.id, venueName: venue.name)
+                } footer: {
+                    Text("Asking and voting are for people in the room. Checking in sends your location once.")
+                }
+            }
+
+            ForEach(ScheduleDay.days(of: event.sessions)) { day in
+                Section {
+                    ForEach(day.sessions) { session in
+                        NavigationLink {
+                            EventDetailScreen(event: ConferenceEvent(session, partOf: event.summary))
+                        } label: {
+                            SessionRow(session: session, now: now)
+                        }
+                        .accessibilityIdentifier("event.session")
+                    }
+                } header: {
+                    Text(day.title)
+                }
+            }
+
             // Meetup & Conference RSVP Section
             Section {
                 VStack(alignment: .leading, spacing: 12) {
                     HStack {
-                        Label("RSVP for this \(event.kind.badgeLabel)", systemImage: "person.badge.plus")
+                        Label("RSVP for this \(event.badgeLabel)", systemImage: "person.badge.plus")
                             .font(.subheadline.weight(.semibold))
                         Spacer()
                         if event.rsvpCount > 0 {
@@ -262,56 +320,77 @@ struct EventDetailScreen: View {
             }
 
             // Con / Venue Chat & Discord Section
-            Section("Chat & Community") {
-                if let venue = event.venue {
-                    NavigationLink {
-                        RoomChatScreen(
-                            room: .venue(
-                                id: venue.id,
-                                name: venue.name,
-                                subtitle: event.name,
-                                discordLink: event.discordLink
+            if hasCommunity {
+                Section("Chat & Community") {
+                    if let venue = event.venue {
+                        NavigationLink {
+                            RoomChatScreen(
+                                room: .venue(
+                                    id: venue.id,
+                                    name: venue.name,
+                                    subtitle: event.name,
+                                    discordLink: event.discordLink
+                                )
                             )
-                        )
-                    } label: {
-                        Label {
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text("\(event.name) / \(venue.name) Live Chat")
-                                    .font(.subheadline.weight(.semibold))
-                                Text("Real-time room for attendees & speakers")
-                                    .font(.caption)
-                                    .foregroundStyle(.secondary)
-                            }
-                        } icon: {
-                            Image(systemName: "bubble.left.and.exclamationmark.bubble.right.fill")
-                                .foregroundStyle(.tint)
-                        }
-                    }
-                }
-
-                if let discord = event.discordLink {
-                    Button {
-                        openURL(discord.webURL)
-                    } label: {
-                        HStack {
+                        } label: {
                             Label {
                                 VStack(alignment: .leading, spacing: 2) {
-                                    Text(discord.title)
+                                    Text("Live Chat at \(venue.name)")
                                         .font(.subheadline.weight(.semibold))
-                                        .foregroundStyle(.primary)
-                                    Text(discord.subtitle)
+                                    Text("Real-time room for attendees & speakers")
                                         .font(.caption)
                                         .foregroundStyle(.secondary)
                                 }
                             } icon: {
                                 Image(systemName: "bubble.left.and.bubble.right.fill")
-                                    .foregroundStyle(Color.readableIndigo)
+                                    .foregroundStyle(.tint)
                             }
-                            Spacer()
-                            Image(systemName: "arrow.up.right.square")
-                                .foregroundStyle(.secondary)
+                        }
+                    } else if let locale = event.locale {
+                        // No venue of its own yet: the region's room is where people going can talk.
+                        NavigationLink {
+                            RoomChatScreen(room: .locale(id: locale.id, name: locale.name ?? locale.label ?? "Region"))
+                        } label: {
+                            Label("\(locale.name ?? locale.label ?? "Regional") Chat", systemImage: "bubble.left.and.bubble.right.fill")
+                                .font(.subheadline.weight(.semibold))
                         }
                     }
+
+                    CommunityChatLinks(event.communityChats) { link in
+                        Label(link.joinTitle, systemImage: link.symbolName)
+                    }
+
+                    // Its own links come first; this is for one whose description has the only invite.
+                    if !event.communityChats.contains(where: \.isDiscord), let discord = event.discordLink {
+                        Button {
+                            openURL(discord.webURL)
+                        } label: {
+                            HStack {
+                                Label {
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        Text(discord.title)
+                                            .font(.subheadline.weight(.semibold))
+                                            .foregroundStyle(.primary)
+                                        Text(discord.subtitle)
+                                            .font(.caption)
+                                            .foregroundStyle(.secondary)
+                                    }
+                                } icon: {
+                                    Image(systemName: "bubble.left.and.bubble.right.fill")
+                                        .foregroundStyle(Color.readableIndigo)
+                                }
+                                Spacer()
+                                Image(systemName: "arrow.up.right.square")
+                                    .foregroundStyle(.secondary)
+                            }
+                        }
+                    }
+                }
+            }
+
+            if !event.photoAlbums.isEmpty {
+                Section("Photos") {
+                    PhotoAlbumLinks(event.photoAlbums)
                 }
             }
 
@@ -363,13 +442,66 @@ struct EventDetailScreen: View {
                 }
             }
         }
-        .navigationTitle(event.kind.badgeLabel)
+        .navigationTitle(event.badgeLabel)
         .navigationBarTitleDisplayMode(.inline)
-        .task {
-            if let latest = try? await appModel.api.eventDetail(id: event.id) {
-                event = latest
+        .toolbar {
+            if event.startAt != nil {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button {
+                        isAddingToCalendar = true
+                    } label: {
+                        Label("Add to Calendar", systemImage: "calendar.badge.plus")
+                    }
+                    .accessibilityIdentifier("event.addToCalendar")
+                }
             }
         }
+        .sheet(isPresented: $isAddingToCalendar) {
+            AddToCalendarSheet(event: event)
+                .ignoresSafeArea()
+        }
+        .task { await reload() }
+        .task(id: event.venue?.id) { await followLive() }
+        .refreshable {
+            await reload()
+            await refreshLive()
+        }
+    }
+
+    /// Whether there's a room or a link to put under Chat & Community.
+    private var hasCommunity: Bool {
+        event.venue != nil || event.locale != nil || !event.communityChats.isEmpty || event.discordLink != nil
+    }
+
+    private func reload() async {
+        if let latest = try? await appModel.api.eventDetail(id: event.id) {
+            event = latest
+        }
+    }
+
+    /// Keeps the day count, the stage and Q&A current while the page is open.
+    private func followLive() async {
+        while !Task.isCancelled {
+            await refreshLive()
+            do { try await Task.sleep(for: .seconds(30)) } catch { return }
+        }
+    }
+
+    /// Asks the venue what's on, only while this event is: its running order is the venue's, whoever's night it is.
+    private func refreshLive() async {
+        now = .now
+        guard let venueID = event.venue?.id, run?.isOn(at: now) == true else {
+            stage = nil
+            hasQuestions = false
+            return
+        }
+        async let lineup = try? appModel.client.lineup(venueID: venueID)
+        async let questions = try? appModel.client.liveQa(venueID: venueID)
+        let (latestLineup, latestQuestions) = await (lineup, questions)
+        guard !Task.isCancelled else { return }
+        // A failed request keeps what's showing.
+        if let latestLineup { stage = StageNow(latestLineup) }
+        if let latestQuestions { hasQuestions = latestQuestions.on || !latestQuestions.mine.isEmpty }
     }
 
     private func selectRSVP(_ newState: RSVPState) async {

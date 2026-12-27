@@ -31,6 +31,12 @@ public final class AppModel {
     public let location: LocationService
 
     public var selectedTab: Tab = .events
+    /// What's open on the Events tab.
+    public var eventsPath: [ConferenceEvent] = []
+    /// Why a door link didn't open its event, to say so.
+    public var doorLinkError: String?
+    /// A door code opened before signing in, kept until they have.
+    private(set) var waitingDoorCode: String?
 
     public private(set) var venues: [Venue] = []
     public private(set) var events: [ConferenceEvent] = []
@@ -147,6 +153,53 @@ public final class AppModel {
         }
     }
 
+    // MARK: - Door codes
+
+    /// Opens a link to the app. Only a private event's door link does anything.
+    func open(_ url: URL) async {
+        guard AppFeatures.doorCodes, let code = DoorCodeInput.code(in: url) else { return }
+        await openDoorLink(code)
+    }
+
+    /// Opens a door link's event, or keeps its code until the person has signed in.
+    func openDoorLink(_ code: String) async {
+        guard session.isSignedIn else {
+            waitingDoorCode = code
+            return
+        }
+        waitingDoorCode = nil
+        do {
+            try await openDoor(code)
+        } catch {
+            doorLinkError = (error as? AudienceKitError)?.message ?? error.localizedDescription
+        }
+    }
+
+    func openWaitingDoor() async {
+        if let code = waitingDoorCode { await openDoorLink(code) }
+    }
+
+    /// Opens a private event with the code at its door and shows it on the Events tab.
+    func openDoor(_ code: String) async throws {
+        var entry = try await enterDoorCode(code)
+        if entry.needsLocation {
+            // This one opens only for people who are also there: say where they are, then ask again.
+            try await location.checkIn()
+            entry = try await enterDoorCode(code)
+        }
+        guard let event = entry.event else { throw DoorError.notThere }
+        eventsPath = [ConferenceEvent(EventSummary(id: event.id, name: event.name))]
+        selectedTab = .events
+    }
+
+    private func enterDoorCode(_ code: String) async throws -> DoorEntry {
+        do {
+            return try await client.enterDoorCode(code)
+        } catch let error as AudienceKitError where error.code == "undefinedField" {
+            throw DoorError.unavailable
+        }
+    }
+
     public func refreshAdmissions() async {
         if let updated = try? await api.admissions() {
             admissions = updated
@@ -163,6 +216,18 @@ public final class AppModel {
             } else if previous == .attending && confirmed != .attending {
                 events[index].rsvpCount = max(0, events[index].rsvpCount - 1)
             }
+        }
+    }
+}
+
+/// Why a door code that the API took didn't open anything.
+enum DoorError: LocalizedError {
+    case notThere, unavailable
+
+    var errorDescription: String? {
+        switch self {
+        case .notThere: "This event only opens for people who are there. Try the code again at the door."
+        case .unavailable: "Door codes aren't available yet."
         }
     }
 }

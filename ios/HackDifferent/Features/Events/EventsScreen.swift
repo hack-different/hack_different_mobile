@@ -17,6 +17,7 @@ struct EventsScreen: View {
     @State private var selectedKind: EventKind = .all
     @State private var selectedRegion: RegionFilterSelection = .all
     @State private var searchText = ""
+    @State private var showingDoorCode = false
 
     private var baseFilteredEvents: [ConferenceEvent] {
         appModel.events.filter { event in
@@ -84,7 +85,9 @@ struct EventsScreen: View {
     }
 
     var body: some View {
-        NavigationStack {
+        @Bindable var bindableApp = appModel
+
+        NavigationStack(path: $bindableApp.eventsPath) {
             List {
                 // Filter Header Section
                 Section {
@@ -292,6 +295,21 @@ struct EventsScreen: View {
             .navigationDestination(for: ConferenceEvent.self) { event in
                 EventDetailScreen(event: event)
             }
+            .toolbar {
+                if AppFeatures.doorCodes {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        Button {
+                            showingDoorCode = true
+                        } label: {
+                            Label("Enter a Door Code", systemImage: "key.fill")
+                        }
+                        .accessibilityIdentifier("events.doorCode")
+                    }
+                }
+            }
+            .sheet(isPresented: $showingDoorCode) {
+                DoorCodeSheet()
+            }
         }
     }
 }
@@ -303,7 +321,7 @@ struct EventRowView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 8) {
-                Label(event.kind.badgeLabel, systemImage: event.kind.systemImage)
+                Label(event.badgeLabel, systemImage: event.badgeSystemImage)
                     .font(.caption2.weight(.semibold))
                     .padding(.horizontal, 8)
                     .padding(.vertical, 3)
@@ -355,19 +373,23 @@ struct EventRowView: View {
             }
 
             HStack(spacing: 12) {
-                if let startAt = event.startAt {
-                    Label(
-                        startAt.formatted(date: .abbreviated, time: .shortened),
-                        systemImage: "calendar"
-                    )
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                if let run = EventRun(start: event.startAt, end: event.endAt) {
+                    if let progress = run.progress(at: .now) {
+                        Label(progress, systemImage: "dot.radiowaves.left.and.right")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(.green)
+                    }
+                    Label(run.shortText(), systemImage: "calendar")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
                 } else if let recurrenceText = event.recurrenceText, !recurrenceText.isEmpty {
                     Label(recurrenceText, systemImage: "repeat")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
+            }
 
+            if !event.venueDisplayName.isEmpty {
                 Label(event.venueDisplayName, systemImage: "mappin.and.ellipse")
                     .font(.caption)
                     .foregroundStyle(.secondary)
@@ -402,6 +424,7 @@ struct EventRowView: View {
                 }
             }
         }
+        .labelStyle(.compact)
         .padding(.vertical, 4)
     }
 }
