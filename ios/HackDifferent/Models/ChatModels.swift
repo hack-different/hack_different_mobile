@@ -62,3 +62,38 @@ extension ChatRosterPerson {
     /// Their name, for display.
     public var displayName: String { name ?? "Hacker" }
 }
+
+struct TribeChannel: Decodable, Identifiable {
+    let name: String
+    let tribeId: String
+    let channel: String
+    let channelId: String
+    var id: String { tribeId }
+    var url: URL { Self.discord(channelId) }
+
+    static let commandGuide = discord("1559605631223079015").appendingPathComponent("1585198601636946110")
+    static let tribeGuide = discord("1559622022705717300").appendingPathComponent("1585198604090605590")
+
+    static func discord(_ channel: String) -> URL {
+        URL(string: "https://discord.com/channels/1559605630417764485")!.appendingPathComponent(channel)
+    }
+
+    static let directory: [TribeChannel] = {
+        guard let file = Bundle.main.url(forResource: "TribeChannels", withExtension: "json"),
+              let data = try? Data(contentsOf: file) else { return [] }
+        return (try? JSONDecoder().decode([TribeChannel].self, from: data)) ?? []
+    }()
+
+    func matches(_ search: String, selected: Set<String>?) -> Bool {
+        guard selected?.contains(tribeId.lowercased()) ?? true else { return false }
+        return search.isEmpty || "\(name) #\(channel)".localizedCaseInsensitiveContains(search)
+    }
+
+    static func invite(_ input: String) -> URL? {
+        let code = input.trimmingCharacters(in: .whitespacesAndNewlines)
+            .replacingOccurrences(of: #"^https://(?:www\.)?(?:discord\.gg/|discord\.com/invite/)"#,
+                                  with: "", options: [.regularExpression, .caseInsensitive])
+        guard code.range(of: #"^[a-zA-Z0-9_-]{1,100}$"#, options: .regularExpression) != nil else { return nil }
+        return URL(string: "https://discord.gg/\(code)")
+    }
+}

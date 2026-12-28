@@ -1,5 +1,10 @@
 package com.hackdifferent.app.ui
 
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.saveable.rememberSaveable
+import com.hackdifferent.core.TribeChannel
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -69,6 +74,7 @@ import com.hackdifferent.core.text
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ChatScreen(appState: HackDifferentAppState) {
+    var query by rememberSaveable { mutableStateOf("") }
     val activeRoom = appState.activeChatRoom
     if (activeRoom != null) {
         RoomChatView(
@@ -80,6 +86,40 @@ fun ChatScreen(appState: HackDifferentAppState) {
     }
 
     val context = LocalContext.current
+    val userId = appState.currentUser?.id
+    var mineOnly by remember(userId) { mutableStateOf(false) }
+    var selected by remember(userId) { mutableStateOf<Set<String>?>(null) }
+    var loadFailed by remember(userId) { mutableStateOf(false) }
+    LaunchedEffect(userId, mineOnly) {
+        if (!mineOnly || userId == null) return@LaunchedEffect
+        selected = null
+        loadFailed = false
+        try {
+            selected = appState.client.tribes().mine.map { it.tag.id.lowercase() }.toSet()
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            loadFailed = true
+        }
+    }
+    val search = query.trim()
+    fun matches(value: String) = value.contains(search, ignoreCase = true)
+    val topics = TribeChannel.directory.filter { it.matches(search, if (mineOnly) selected else null) }
+    val eventRooms = if (search.isEmpty()) emptyList() else appState.events.mapNotNull { event ->
+        val venue = event.venue ?: return@mapNotNull null
+        if (!matches(event.name)) return@mapNotNull null
+        ChatRoomTarget.VenueRoom(venue.id, venue.name, event.name, event.discordLink)
+    }.distinctBy { it.id }
+    val events = appState.events.mapNotNull { it.discordLink }
+        .filter { matches(it.title) && it.webUrl.matches(Regex("https://(www[.])?discord[.](gg|com)/.+", RegexOption.IGNORE_CASE)) }
+        .distinctBy { it.id }
+    val venues = appState.venues.filter {
+        matches(listOfNotNull(it.name, it.locale.name, it.locale.label).joinToString(" "))
+    }
+    val locales = appState.locales.filter {
+        matches((listOfNotNull(it.name, it.label) + it.cityNames.orEmpty()).joinToString(" "))
+    }
+    fun open(url: String) = appState.openExternalUrl(context, url)
 
     Scaffold(
         topBar = {
@@ -93,87 +133,125 @@ fun ChatScreen(appState: HackDifferentAppState) {
                 .fillMaxSize()
                 .padding(innerPadding),
         ) {
-        LazyColumn(
-            modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            item {
-                Card(
-                    shape = RoundedCornerShape(16.dp),
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Column(
-                        modifier = Modifier.padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        Text(
-                            text = "Hack Different Discord",
-                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                        )
-                        Text(
-                            text = "Connect with reverse engineers, open-source builders, and local chapters on Discord.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        OutlinedButton(
-                            onClick = { appState.openExternalUrl(context, "https://discord.gg/nUZC4aCM9r") },
-                        ) {
-                            Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = null)
-                            Spacer(modifier = Modifier.padding(4.dp))
-                            Text("Join Hack Different Discord")
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                item {
+                    OutlinedTextField(
+                        value = query,
+                        onValueChange = { query = it },
+                        label = { Text("Tribes, events, venues or cities") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+                if (search.isEmpty()) {
+                    item {
+                        Card(modifier = Modifier.fillMaxWidth()) {
+                            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text("Hack Different on Discord", style = MaterialTheme.typography.titleMedium)
+                                Text(
+                                    "Try /help for a walkthrough and /rules for guidelines. Use /whatis privately or /wtfis to share. " +
+                                        "Report a message with /report in its channel. Reviewers can see who reported it.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                )
+                                OutlinedButton(onClick = { open(TribeChannel.discord("1559605631223079015")) }) {
+                                    Text("Open #general")
+                                }
+                                TextButton(onClick = { open(TribeChannel.commandGuide) }) { Text("Pinned command guide") }
+                                Row {
+                                    TextButton(onClick = { open("https://discord.gg/nUZC4aCM9r") }) { Text("Join server") }
+                                    TextButton(onClick = { open(TribeChannel.discord("1559621020237832314")) }) { Text("Rules") }
+                                }
+                            }
                         }
                     }
                 }
-            }
-
-            if (appState.locales.isNotEmpty()) {
                 item {
+                    Text("Tribes on Discord", style = MaterialTheme.typography.titleMedium)
                     Text(
-                        text = "Regional Hacker Chats",
-                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                        modifier = Modifier.padding(top = 8.dp),
+                        "Public to the server. Filtering here doesn’t assign a Discord role.",
+                        style = MaterialTheme.typography.bodySmall,
                     )
+                    TextButton(onClick = { open(TribeChannel.tribeGuide) }) { Text("Pinned tribe directory") }
+                    if (userId != null) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Checkbox(checked = mineOnly, onCheckedChange = { mineOnly = it })
+                            Text("My tribes only")
+                        }
+                    }
                 }
-                items(appState.locales, key = { "locale-${it.id}" }) { locale ->
-                    val name = locale.name ?: locale.label ?: "Regional Chat"
-                    ChatRoomRow(
-                        title = name,
-                        subtitle = "Regional Hacker Chat",
-                        onClick = {
-                            appState.activeChatRoom = ChatRoomTarget.LocaleRoom(
-                                recordId = locale.id,
-                                displayName = name,
-                            )
-                        },
-                    )
+                if (mineOnly && selected == null) {
+                    item { Text(if (loadFailed) "Couldn’t load your tribes. Turn the filter off and on to retry." else "Loading tribes…") }
+                } else if (topics.isEmpty()) {
+                    item { Text("No matching tribe channels.") }
+                } else {
+                    items(topics, key = { it.tribeId }) { topic ->
+                        ChatRoomRow(topic.name, "#" + topic.channel + " · Discord") { open(topic.url) }
+                    }
                 }
-            }
+                if (eventRooms.isNotEmpty()) {
+                    item { Text("Event venue chats", style = MaterialTheme.typography.titleMedium) }
+                    items(eventRooms, key = { "event-" + it.id }) { room ->
+                        ChatRoomRow(room.subtitle ?: room.displayName, room.displayName) { appState.activeChatRoom = room }
+                    }
+                }
+                if (events.isNotEmpty()) {
+                    item { Text("Event Discords", style = MaterialTheme.typography.titleMedium) }
+                    items(events, key = { it.id }) { event ->
+                        ChatRoomRow(event.title, event.subtitle) { open(event.webUrl) }
+                    }
+                }
 
-            if (appState.venues.isNotEmpty()) {
-                item {
-                    Text(
-                        text = "Hackerspace & Con Venue Rooms",
-                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                        modifier = Modifier.padding(top = 8.dp),
-                    )
+                if (locales.isNotEmpty()) {
+                    item {
+                        Text(
+                            text = "Regional Hacker Chats",
+                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                            modifier = Modifier.padding(top = 8.dp),
+                        )
+                    }
+                    items(locales, key = { "locale-${it.id}" }) { locale ->
+                        val name = locale.name ?: locale.label ?: "Regional Chat"
+                        ChatRoomRow(
+                            title = name,
+                            subtitle = "Regional Hacker Chat",
+                            onClick = {
+                                appState.activeChatRoom = ChatRoomTarget.LocaleRoom(
+                                    recordId = locale.id,
+                                    displayName = name,
+                                )
+                            },
+                        )
+                    }
                 }
-                items(appState.venues, key = { "venue-${it.id}" }) { venue ->
-                    val category = SpaceCategory.classify(venue.tags, venue.name)
-                    ChatRoomRow(
-                        title = venue.name,
-                        subtitle = "${category.label}${venue.locale.name?.let { " • $it" }.orEmpty()}",
-                        onClick = {
-                            appState.activeChatRoom = ChatRoomTarget.VenueRoom(
-                                recordId = venue.id,
-                                displayName = venue.name,
-                                subtitle = venue.location?.address,
-                            )
-                        },
-                    )
+
+                if (venues.isNotEmpty()) {
+                    item {
+                        Text(
+                            text = "Hackerspace & Con Venue Rooms",
+                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                            modifier = Modifier.padding(top = 8.dp),
+                        )
+                    }
+                    items(venues, key = { "venue-${it.id}" }) { venue ->
+                        val category = SpaceCategory.classify(venue.tags, venue.name)
+                        ChatRoomRow(
+                            title = venue.name,
+                            subtitle = "${category.label}${venue.locale.name?.let { " • $it" }.orEmpty()}",
+                            onClick = {
+                                appState.activeChatRoom = ChatRoomTarget.VenueRoom(
+                                    recordId = venue.id,
+                                    displayName = venue.name,
+                                    subtitle = venue.location?.address,
+                                )
+                            },
+                        )
+                    }
                 }
             }
-        }
         }
     }
 }
@@ -225,7 +303,7 @@ private fun RoomChatView(
     onBack: () -> Unit,
 ) {
     val context = LocalContext.current
-    val controller = remember(room.id) {
+    val controller = remember(room.id, appState.currentUser?.id) {
         ChatRoomController(
             room = room,
             cable = appState.cable,
@@ -233,12 +311,22 @@ private fun RoomChatView(
             scope = appState.scope,
         )
     }
-    var draft by remember { mutableStateOf("") }
+    BackHandler(onBack = onBack)
+    var draft by remember(room.id, appState.currentUser?.id) { mutableStateOf("") }
+    val listState = rememberLazyListState()
+    LaunchedEffect(controller.messages.lastOrNull()?.id) {
+        val last = controller.messages.lastIndex
+        val visible = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index
+        if (last >= 0 && (visible == null || visible >= last - 1 ||
+                (appState.currentUser != null && controller.messages.last().userId == appState.currentUser?.id))) {
+            listState.scrollToItem(last)
+        }
+    }
     var reporting by remember { mutableStateOf<ChatMessage?>(null) }
     var blocking by remember { mutableStateOf<ChatMessage?>(null) }
     var showingRoster by remember { mutableStateOf(false) }
 
-    DisposableEffect(room.id) {
+    DisposableEffect(controller) {
         controller.connect(watch = true)
         onDispose { controller.disconnect() }
     }
@@ -323,6 +411,7 @@ private fun RoomChatView(
             }
 
             LazyColumn(
+                state = listState,
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxWidth(),
@@ -390,7 +479,9 @@ private fun RoomChatView(
                 )
             }
 
-            if (controller.isReadOnly) {
+            if (controller.status == ChatConnectionStatus.Disconnected(false)) {
+                TextButton(onClick = { controller.connect(watch = true) }) { Text("Reconnect") }
+            } else if (controller.isReadOnly) {
                 HorizontalDivider()
                 ReplyOnDiscord(
                     roomName = room.displayName,
@@ -398,31 +489,32 @@ private fun RoomChatView(
                     onOpen = { appState.openExternalUrl(context, it) },
                 )
             } else if (controller.canPost) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                OutlinedTextField(
-                    value = draft,
-                    onValueChange = { draft = it },
-                    placeholder = { Text("Message ${room.displayName}…") },
-                    singleLine = true,
-                    modifier = Modifier.weight(1f),
-                )
-                IconButton(
-                    onClick = {
-                        val toSend = draft
-                        draft = ""
-                        controller.sendMessage(toSend)
-                    },
-                    enabled = draft.isNotBlank() && !controller.isSending,
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    Icon(Icons.AutoMirrored.Filled.Send, contentDescription = "Send")
+                    OutlinedTextField(
+                        value = draft,
+                        onValueChange = { draft = it },
+                        placeholder = { Text("Message ${room.displayName}…") },
+                        maxLines = 4,
+                        modifier = Modifier.weight(1f),
+                    )
+                    IconButton(
+                        onClick = {
+                            val toSend = draft
+                            controller.sendMessage(toSend) {
+                                if (draft == toSend) draft = ""
+                            }
+                        },
+                        enabled = draft.isNotBlank() && !controller.isSending,
+                    ) {
+                        Icon(Icons.AutoMirrored.Filled.Send, contentDescription = "Send")
+                    }
                 }
-            }
             }
         }
     }

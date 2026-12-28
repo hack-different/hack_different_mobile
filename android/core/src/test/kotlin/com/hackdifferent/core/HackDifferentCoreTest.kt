@@ -83,3 +83,16 @@ class HackDifferentCoreTest {
         assertTrue(paid.formattedAmount.contains("25"))
     }
 }
+
+class ChatDirectoryTest {
+    @Test
+    fun `bundled tribe links use the community guild and respect the account filter`() {
+        val rooms = TribeChannel.directory
+        assertTrue(rooms.size >= 5)
+        assertEquals(rooms.size, rooms.distinctBy { it.tribeId }.size)
+        val retro = rooms.single { it.matches("#retro", null) }
+        assertEquals("https://discord.com/channels/1559605630417764485/1585197263313965226", retro.url)
+        assertTrue(!retro.matches("", emptySet()))
+        assertTrue(retro.matches("RETRO", setOf(retro.tribeId)))
+    }
+}

@@ -28,7 +28,7 @@ struct RoomChatScreen: View {
                     }
                 })
 
-                if let pinned = viewModel.pinnedMessage {
+                if let pinned = viewModel.pinnedMessage, pinned.userId.map({ !viewModel.blockedUserIDs.contains($0) }) ?? true {
                     HStack(alignment: .top, spacing: 8) {
                         Image(systemName: "pin.fill")
                             .font(.caption)
@@ -71,7 +71,7 @@ struct RoomChatScreen: View {
                                 ForEach(viewModel.visibleMessages) { message in
                                     ChatMessageBubble(
                                         message: message,
-                                        isMine: message.userId == appModel.session.currentUser?.id,
+                                        isMine: message.userId != nil && message.userId == appModel.session.currentUser?.id,
                                         onDelete: {
                                             Task {
                                                 await viewModel.deleteOwnMessage(message)
@@ -111,7 +111,9 @@ struct RoomChatScreen: View {
                         .padding(.vertical, 4)
                 }
 
-                if viewModel.canPost {
+                if case .disconnected(false) = viewModel.status {
+                    Button("Reconnect") { viewModel.connect() }.padding()
+                } else if viewModel.canPost {
                     Divider()
                     composer(viewModel)
                 } else if viewModel.isReadOnly {
@@ -265,9 +267,10 @@ struct RoomChatScreen: View {
 
             Button {
                 let text = draftMessage
-                draftMessage = ""
                 Task {
-                    await viewModel.sendMessage(text)
+                    if await viewModel.sendMessage(text), draftMessage == text {
+                        draftMessage = ""
+                    }
                 }
             } label: {
                 Image(systemName: "arrow.up.circle.fill")

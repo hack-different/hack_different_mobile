@@ -69,7 +69,7 @@ class ChatRoomController(
      * mirrors Discord, where a send can only fail.
      */
     val canPost: Boolean
-        get() = !isReadOnly && status !is ChatConnectionStatus.NotPresent
+        get() = !isReadOnly && status == ChatConnectionStatus.Connected
 
     /** A short confirmation after a report or block ("Thanks. The admins will look at it."). */
     var notice by mutableStateOf<String?>(null)
@@ -94,11 +94,12 @@ class ChatRoomController(
     fun disconnect() {
         subscriptionJob?.cancel()
         subscriptionJob = null
+        status = ChatConnectionStatus.Disconnected(false)
     }
 
-    fun sendMessage(text: String) {
+    fun sendMessage(text: String, onSuccess: () -> Unit) {
         val trimmed = text.trim()
-        if (trimmed.isEmpty() || isSending) return
+        if (!canPost || trimmed.isEmpty() || isSending) return
         isSending = true
         sendError = null
 
@@ -106,6 +107,7 @@ class ChatRoomController(
             try {
                 val sent = client.sendChatMessage(trimmed, room.room)
                 appendOrUpdateMessage(sent)
+                onSuccess()
             } catch (e: AudienceKitException) {
                 sendError = e.message ?: "Failed to send message."
             } catch (e: Exception) {
@@ -159,6 +161,7 @@ class ChatRoomController(
     private fun hideSender(userId: String) {
         blockedUserIds = blockedUserIds + userId
         messages = messages.filterNot { it.userId == userId }
+        if (pinnedMessage?.userId == userId) pinnedMessage = null
     }
 
     private fun handleUpdate(update: ChatRoomUpdate) {
@@ -185,7 +188,7 @@ class ChatRoomController(
                 status = if (event.outOfRange) ChatConnectionStatus.OutOfRange else ChatConnectionStatus.Connected
                 participants = event.people
                 messages = event.history.filterNot { it.userId in blockedUserIds }
-                pinnedMessage = event.pinned
+                pinnedMessage = event.pinned?.takeUnless { it.userId in blockedUserIds }
                 isReadOnly = event.readOnly
                 replyUrl = event.replyUrl
             }
@@ -195,7 +198,7 @@ class ChatRoomController(
                 messages = messages.filterNot { it.id.equals(event.messageId, ignoreCase = true) }
             }
             is ChatRoomEvent.PinChanged -> {
-                pinnedMessage = if (event.pinned) event.announcement else null
+                pinnedMessage = if (event.pinned) event.announcement?.takeUnless { it.userId in blockedUserIds } else null
             }
             is ChatRoomEvent.Cleared -> messages = emptyList()
             is ChatRoomEvent.PresenceChanged -> {

@@ -79,3 +79,22 @@ struct HackDifferentTests {
         #expect(paid.formattedAmount.contains("25"))
     }
 }
+
+@Suite("Chat directory")
+struct ChatDirectoryTests {
+    @Test func tribeDirectory() throws {
+        let rooms = TribeChannel.directory
+        #expect(rooms.count >= 5)
+        #expect(Set(rooms.map(\.id)).count == rooms.count)
+        let retro = try #require(rooms.first { $0.matches("#retro", selected: nil) })
+        #expect(retro.url.absoluteString == "https://discord.com/channels/1559605630417764485/1585197263313965226")
+        #expect(!retro.matches("", selected: []))
+        #expect(retro.matches("RETRO", selected: [retro.id]))
+    }
+
+    @Test func invites() {
+        #expect(TribeChannel.invite(" https://discord.com/invite/hack ") == TribeChannel.invite("hack"))
+        #expect(TribeChannel.invite("https://discord.gg.other.net/invalid") == nil)
+        #expect(TribeChannel.invite("file:///example") == nil)
+    }
+}

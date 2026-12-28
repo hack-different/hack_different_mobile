@@ -28,3 +28,8 @@ dependencies {
 tasks.test {
     useJUnitPlatform()
 }
+
+// Ship the same public channel directory that Xcode bundles and scripts/tribes audits.
+sourceSets.main {
+    resources.srcDir("../../ios/HackDifferent/Community")
+}

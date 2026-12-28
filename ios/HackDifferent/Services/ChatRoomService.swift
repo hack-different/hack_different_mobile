@@ -48,9 +48,7 @@ public final class ChatRoomViewModel {
     /// Whether the composer belongs on screen: not in a room the server turned away (one hosted on Discord, or one
     /// the member is out of range of), or one that only mirrors Discord, where a send can only fail.
     public var canPost: Bool {
-        if isReadOnly { return false }
-        if case .notPresent = status { return false }
-        return true
+        status == .connected && !isReadOnly
     }
 
     private let cable: AudienceCable
@@ -83,11 +81,12 @@ public final class ChatRoomViewModel {
     public func disconnect() {
         subscriptionTask?.cancel()
         subscriptionTask = nil
+        status = .disconnected(reconnecting: false)
     }
 
-    public func sendMessage(_ text: String) async {
+    public func sendMessage(_ text: String) async -> Bool {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty, !isSending else { return }
+        guard canPost, !trimmed.isEmpty, !isSending else { return false }
         isSending = true
         sendError = nil
         defer { isSending = false }
@@ -95,11 +94,13 @@ public final class ChatRoomViewModel {
         do {
             let sent = try await client.sendChatMessage(trimmed, in: room.room)
             appendOrUpdateMessage(sent)
+            return true
         } catch let error as AudienceKitError {
             sendError = error.message
         } catch {
             sendError = error.localizedDescription
         }
+        return false
     }
 
     public func deleteOwnMessage(_ message: ChatMessage) async {

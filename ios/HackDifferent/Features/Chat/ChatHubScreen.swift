@@ -12,95 +12,131 @@ struct ChatHubScreen: View {
     @State private var customDiscordInvite = ""
     @State private var showingDiscordPrompt = false
 
+    @State private var query = ""
+    @State private var mineOnly = false
+    @State private var mine: Set<String>?
+    @State private var loadFailed = false
+
+    private var search: String { query.trimmingCharacters(in: .whitespacesAndNewlines) }
+
+    private func matches(_ string: String) -> Bool {
+        search.isEmpty || string.localizedCaseInsensitiveContains(search)
+    }
+
     private var eventDiscordLinks: [DiscordChannelLink] {
-        appModel.events.compactMap(\.discordLink)
+        var seen = Set<String>()
+        return appModel.events.compactMap(\.discordLink).filter {
+            $0.webURL.scheme == "https" &&
+                ["discord.com", "discord.gg", "www.discord.com", "www.discord.gg"].contains($0.webURL.host?.lowercased() ?? "") &&
+                matches($0.title) && seen.insert($0.id).inserted
+        }
+    }
+
+    private var eventRooms: [ChatRoomTarget] {
+        guard !search.isEmpty else { return [] }
+        var seen = Set<String>()
+        return appModel.events.compactMap { event in
+            guard matches(event.name), let venue = event.venue, seen.insert(venue.id).inserted else { return nil }
+            return .venue(id: venue.id, name: venue.name, subtitle: event.name, discordLink: event.discordLink)
+        }
+    }
+
+    private var tribeRooms: some View {
+        Section {
+            if appModel.session.currentUser != nil {
+                Toggle("My tribes only", isOn: $mineOnly)
+                    .task(id: mineOnly) {
+                        guard mineOnly else { return }
+                        loadFailed = false
+                        mine = nil
+                        do {
+                            let tribes = try await appModel.client.tribes()
+                            guard !Task.isCancelled else { return }
+                            mine = Set(tribes.mine.map { $0.tag.id.lowercased() })
+                        } catch {
+                            if !Task.isCancelled { loadFailed = true }
+                        }
+                    }
+            }
+            let rooms = TribeChannel.directory.filter { $0.matches(search, selected: mineOnly ? mine : nil) }
+            if mineOnly && mine == nil {
+                if loadFailed {
+                    Text("Couldn’t load your tribes. Turn the filter off and on to retry.")
+                } else {
+                    ProgressView("Loading tribes…")
+                }
+            } else if rooms.isEmpty {
+                Text("No matching tribe channels.").foregroundStyle(.secondary)
+            } else {
+                ForEach(rooms) { room in
+                    Link(destination: room.url) {
+                        HStack {
+                            Label(room.name, systemImage: "number")
+                            Spacer()
+                            Image(systemName: "arrow.up.right").font(.caption)
+                        }
+                    }
+                }
+            }
+        } header: {
+            Text("Tribes on Discord")
+        } footer: {
+            Text("These channels are public to the server. Filtering here doesn’t assign a Discord role.")
+        }
     }
 
     var body: some View {
-        NavigationStack {
+        let venues = appModel.venues.filter {
+            matches([$0.name, $0.locale.name, $0.locale.label].compactMap { $0 }.joined(separator: " "))
+        }
+        let locales = appModel.locales.filter {
+            matches(([$0.name, $0.label].compactMap { $0 } + ($0.cityNames ?? [])).joined(separator: " "))
+        }
+        return NavigationStack {
             List {
-                // Discord Community Integration
-                Section {
-                    VStack(alignment: .leading, spacing: 10) {
-                        HStack(spacing: 12) {
-                            ZStack {
-                                RoundedRectangle(cornerRadius: 12, style: .continuous)
-                                    .fill(Color.indigo.opacity(0.18))
-                                    .frame(width: 44, height: 44)
-                                Image(systemName: "bubble.left.and.bubble.right.fill")
-                                    .font(.title3)
-                                    .foregroundStyle(Color.readableIndigo)
-                            }
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text("Hack Different on Discord")
-                                    .font(.headline)
-                                Text("Connect with hackerspaces, conferences, and meetup channels on Discord.")
-                                    .font(.caption)
-                                    .foregroundStyle(.secondary)
-                            }
-                        }
-
-                        HStack(spacing: 10) {
-                            Button {
-                                if let url = URL(string: "https://discord.com/app") {
-                                    openURL(url)
-                                }
-                            } label: {
-                                Label("Open Discord", systemImage: "arrow.up.right.square.fill")
-                                    .font(.caption.weight(.semibold))
-                                    .frame(maxWidth: .infinity)
-                            }
-                            .buttonStyle(.borderedProminent)
-                            .tint(.indigo)
-
-                            Button {
-                                showingDiscordPrompt = true
-                            } label: {
-                                Label("Join Invite Code", systemImage: "link.badge.plus")
-                                    .font(.caption.weight(.semibold))
-                                    .frame(maxWidth: .infinity)
-                            }
-                            .buttonStyle(.bordered)
+                if search.isEmpty {
+                    Section("Hack Different") {
+                        Link("Open #general", destination: TribeChannel.discord("1559605631223079015"))
+                        Link("Community rules", destination: TribeChannel.discord("1559621020237832314"))
+                        Link("Join the server", destination: URL(string: "https://discord.gg/nUZC4aCM9r")!)
+                        Button("Use another invite") { showingDiscordPrompt = true }
+                        DisclosureGroup("Ask Hacky") {
+                            Link("Pinned command guide", destination: TribeChannel.commandGuide)
+                            Link("Pinned tribe directory", destination: TribeChannel.tribeGuide)
+                            Text("Try /help for a walkthrough or /rules for guidelines. Use /whatis for a private lookup and /wtfis to share the answer.")
+                            Text("Copy a message link and use /report in that channel. Reviewers can see who reported it.")
                         }
                     }
-                    .padding(.vertical, 4)
-
-                    ForEach(eventDiscordLinks) { link in
-                        Button {
-                            openURL(link.webURL)
-                        } label: {
-                            HStack {
-                                Label {
-                                    VStack(alignment: .leading, spacing: 2) {
-                                        Text(link.title)
-                                            .font(.subheadline.weight(.medium))
-                                            .foregroundStyle(.primary)
-                                        Text(link.subtitle)
-                                            .font(.caption)
-                                            .foregroundStyle(.secondary)
-                                    }
-                                } icon: {
-                                    Image(systemName: "number")
-                                        .foregroundStyle(Color.readableIndigo)
+                }
+                tribeRooms.id(appModel.session.currentUser?.id)
+                if !eventRooms.isEmpty {
+                    Section("Event venue chats") {
+                        ForEach(eventRooms) { room in
+                            NavigationLink(value: room) {
+                                VStack(alignment: .leading) {
+                                    Text(room.subtitle ?? room.displayName)
+                                    Text(room.displayName).font(.caption).foregroundStyle(.secondary)
                                 }
-                                Spacer()
-                                Image(systemName: "arrow.up.right.square")
-                                    .foregroundStyle(.secondary)
                             }
                         }
                     }
-                } header: {
-                    Text("Discord Channels")
+                }
+                if !eventDiscordLinks.isEmpty {
+                    Section("Event Discords") {
+                        ForEach(eventDiscordLinks) { link in
+                            Link(link.title, destination: link.webURL)
+                        }
+                    }
                 }
 
                 // Venue & Con Live Chat Rooms (AudienceCable)
                 Section {
-                    if appModel.venues.isEmpty {
-                        Text("No hackerspace or conference chat rooms loaded yet.")
+                    if venues.isEmpty {
+                        Text(search.isEmpty ? "No venues loaded yet." : "No matching venues.")
                             .font(.subheadline)
                             .foregroundStyle(.secondary)
                     } else {
-                        ForEach(appModel.venues) { venue in
+                        ForEach(venues) { venue in
                             let category = SpaceCategory.classify(tags: venue.tags, name: venue.name)
                             let target = ChatRoomTarget.venue(
                                 id: venue.id,
@@ -134,9 +170,9 @@ struct ChatHubScreen: View {
                 }
 
                 // Regional Locale Chat Rooms
-                if !appModel.locales.isEmpty {
+                if !locales.isEmpty {
                     Section("Regional Hacker Rooms") {
-                        ForEach(appModel.locales) { locale in
+                        ForEach(locales) { locale in
                             let name = locale.name ?? locale.label ?? "Regional Chat"
                             let target = ChatRoomTarget.locale(id: locale.id, name: name)
                             NavigationLink(value: target) {
@@ -162,6 +198,11 @@ struct ChatHubScreen: View {
                 }
             }
             .navigationTitle("Chat")
+            .searchable(text: $query, prompt: "Tribes, events, venues or cities")
+            .onChange(of: appModel.session.currentUser?.id) {
+                mineOnly = false
+                mine = nil
+            }
             .refreshable {
                 await appModel.refreshCatalog()
             }
@@ -176,22 +217,13 @@ struct ChatHubScreen: View {
                     customDiscordInvite = ""
                 }
                 Button("Open in Discord") {
-                    openCustomDiscordInvite(customDiscordInvite)
+                    if let url = TribeChannel.invite(customDiscordInvite) { openURL(url) }
                     customDiscordInvite = ""
                 }
+                .disabled(TribeChannel.invite(customDiscordInvite) == nil)
             } message: {
                 Text("Enter a Discord invite code or URL for your conference or hackerspace.")
             }
-        }
-    }
-
-    private func openCustomDiscordInvite(_ input: String) {
-        let trimmed = input.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return }
-        if let url = URL(string: trimmed), url.scheme != nil {
-            openURL(url)
-        } else if let url = URL(string: "https://discord.gg/\(trimmed)") {
-            openURL(url)
         }
     }
 }

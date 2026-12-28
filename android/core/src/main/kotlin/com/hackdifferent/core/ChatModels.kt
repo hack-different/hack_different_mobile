@@ -46,3 +46,31 @@ public val ChatMessage.text: String get() = body.ifBlank { message }
 
 /** Their name, for display. */
 public val ChatRosterPerson.displayName: String get() = name ?: "Hacker"
+
+@kotlinx.serialization.Serializable
+public data class TribeChannel(
+    val name: String,
+    val tribeId: String,
+    val channel: String,
+    val channelId: String,
+    val roleId: String,
+) {
+    public val url: String get() = discord(channelId)
+
+    public fun matches(search: String, selected: Set<String>?): Boolean =
+        (selected == null || tribeId.lowercase() in selected) &&
+            "$name #$channel".contains(search.trim(), ignoreCase = true)
+
+    public companion object {
+        public val commandGuide: String = discord("1559605631223079015") + "/1585198601636946110"
+        public val tribeGuide: String = discord("1559622022705717300") + "/1585198604090605590"
+
+        public fun discord(id: String): String = "https://discord.com/channels/1559605630417764485/$id"
+
+        public val directory: List<TribeChannel> by lazy {
+            val data = TribeChannel::class.java.getResourceAsStream("/TribeChannels.json")
+                ?.bufferedReader()?.use { it.readText() } ?: return@lazy emptyList()
+            kotlinx.serialization.json.Json.decodeFromString<List<TribeChannel>>(data)
+        }
+    }
+}
