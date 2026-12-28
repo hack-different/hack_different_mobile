@@ -1,0 +1,37 @@
+[
+  {
+    "name": "Hardware hacking",
+    "tribeId": "0aa3719a-21b5-4bb5-820e-8c0a24ca8521",
+    "roleId": "1585197430356447315",
+    "channel": "hardware-hacking",
+    "channelId": "1585197214102192209"
+  },
+  {
+    "name": "Retro computing",
+    "tribeId": "39bf8e63-ecd6-4db7-b669-638748a07225",
+    "roleId": "1585197610824761405",
+    "channel": "retro-computing",
+    "channelId": "1585197263313965226"
+  },
+  {
+    "name": "Hackerspaces",
+    "tribeId": "e09aeaff-1603-4840-b37f-9bf9f31c3821",
+    "roleId": "1585197707646205972",
+    "channel": "hackerspaces",
+    "channelId": "1585197337947545732"
+  },
+  {
+    "name": "Tweak development",
+    "tribeId": "609a547d-d0e6-40e8-9b50-b88be7c73200",
+    "roleId": "1585197756933214238",
+    "channel": "tweak-development",
+    "channelId": "1584688355571146823"
+  },
+  {
+    "name": "Legacy iOS",
+    "tribeId": "7024455c-1cb3-4152-8cc1-243217b1cd26",
+    "roleId": "1585197798213681233",
+    "channel": "legacy-ios",
+    "channelId": "1584688433962426448"
+  }
+]

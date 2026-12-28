@@ -1,0 +1,106 @@
+#!/usr/bin/env python3
+"""Manage Hack Different tribe tags and the shared mobile Discord directory."""
+import argparse
+import json
+from pathlib import Path
+import re
+import subprocess
+
+DIRECTORY = Path(__file__).resolve().parents[1] / "ios/HackDifferent/Community/TribeChannels.json"
+
+# Run in the management app so Discord credentials never leave the server.
+READ = """
+a=Audience.find("2416ce6c-f28a-4460-8b6f-840f3c0027c9")
+g="1559605630417764485"
+raise "wrong audience" unless a.subdomain=="hack-different" && a.discord_client_id=="936435854447108257" && a.chat_account.external_id==g
+c=Chat::Discord::Client.new(a.discord_bot_token)
+"""
+INVENTORY = """
+channels=c.channels(g).select{|x|x["type"]==0 && x["permission_overwrites"]==[]}.map{|x|x.slice("id","name")}
+roles=c.send(:request,:get,"guilds/#{g}/roles").select{|r|r["permissions"]=="0" && !r["managed"] && !r["mentionable"] && r["id"]!=g}.map{|r|r.slice("id","name")}
+puts "DIRECTORY="+{tags:a.tags.tribes.by_name.pluck(:name,:id),roles:roles,channels:channels}.to_json
+"""
+
+
+def remote(change=""):
+    source = "; ".join((READ + change + INVENTORY).strip().splitlines())
+    proc = subprocess.run(["heroku", "run", "--no-tty", "-a", "audience-kit",
+                           "--", "bin/rails", "runner", source], capture_output=True,
+                          text=True, timeout=180)
+    for line in proc.stdout.splitlines():
+        if line.startswith("DIRECTORY=") and proc.returncode == 0:
+            return json.loads(line.partition("=")[2])
+    raise SystemExit("Could not verify the management response. Check Heroku access and run list before retrying.")
+
+
+def resolve(state, name, channel):
+    def one(ids, kind):
+        if len(ids) != 1:
+            raise SystemExit(f"{name} needs exactly one eligible {kind}")
+        return ids[0]
+    tribe = one([i for n, i in state["tags"] if n == name], "tribe")
+    role = one([r["id"] for r in state["roles"] if r["name"] == name], "matching public interest role")
+    room = one([c["id"] for c in state["channels"] if c["name"] == channel], "public text channel")
+    return dict(name=name, tribeId=tribe, roleId=role, channel=channel, channelId=room)
+
+
+def audit(rows, state):
+    for key in ("tribeId", "channelId", "roleId"):
+        if len({row[key] for row in rows}) != len(rows):
+            raise SystemExit(f"Duplicate {key}")
+    for row in rows:
+        if row != resolve(state, row["name"], row["channel"]):
+            raise SystemExit(f"Stale directory entry for {row['name']}")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    commands = parser.add_subparsers(dest="action", required=True)
+    commands.add_parser("list", help="List live tribes and their configured rooms")
+    commands.add_parser("audit", help="Verify every ID and permission against Discord and AudienceKit")
+    for action, help_text in [("add", "Create a new tribe in AudienceKit"),
+                              ("link", "Map a tribe and same-name role to a Discord channel locally"),
+                              ("unlink", "Remove a local mapping while keeping the tribe and Discord objects")]:
+        sub = commands.add_parser(action, help=help_text)
+        sub.add_argument("name")
+        if action == "link":
+            sub.add_argument("channel")
+        sub.add_argument("--apply", action="store_true", help="Write the change (default previews)")
+    args = parser.parse_args()
+    rows = json.loads(DIRECTORY.read_text())
+    if args.action == "add":
+        if not re.fullmatch(r"[\w][\w .+-]{0,39}", args.name) or " ".join(args.name.split()) != args.name:
+            parser.error("Use a name of 1–40 letters, digits, single spaces, periods, underscores, + or -")
+        if not args.apply:
+            print("Would create tribe", args.name)
+            return
+        change = 'a.tags.tribes.find_or_create_by!(name:' + json.dumps(args.name, ensure_ascii=False) + ')\n'
+        state = remote(change)
+        print(dict(state["tags"])[args.name], args.name)
+        return
+    state = remote()
+    if args.action == "list":
+        rooms = {r["tribeId"]: "#" + r["channel"] for r in rows}
+        for name, tag in state["tags"]:
+            print(tag, name, rooms.get(tag, ""))
+        return
+    if args.action == "audit":
+        audit(rows, state)
+        print(f"Verified {len(rows)} mappings across {len(state['tags'])} tribes")
+        return
+    updated = [r for r in rows if r["name"] != args.name]
+    if args.action == "link":
+        updated.append(resolve(state, args.name, args.channel.removeprefix("#")))
+    elif len(updated) == len(rows):
+        parser.error("No matching mapping")
+    audit(updated, state)
+    body = json.dumps(updated, ensure_ascii=False, indent=2) + "\n"
+    if args.apply:
+        tmp = DIRECTORY.with_suffix(".tmp")
+        tmp.write_text(body)
+        tmp.replace(DIRECTORY)
+    print(body)
+
+
+if __name__ == "__main__":
+    main()

@@ -43,3 +43,34 @@ xcodebuild build-for-testing \
 cd android
 ./gradlew :core:test assembleDebug
 ```
+
+## Tribe channels and chat
+
+Use `scripts/tribes` with Python 3.9+ and a Heroku account authorized for the AudienceKit management app.
+The Rails process checks the Hack Different audience, guild and bot before reading the catalog.
+The local tool receives public directory data. It never reads individual tribe memberships or exports a bot token.
+
+```sh
+scripts/tribes list
+scripts/tribes audit
+scripts/tribes add "Example group"
+scripts/tribes link "Retro computing" retro-computing
+scripts/tribes unlink "Retro computing"
+python3 scripts/test_tribes.py
+```
+
+Writes default to previews. Append `--apply` to create a live tribe with `add`, or to save a local mapping
+with `link` or `unlink`. Create the matching plain role and public text channel in Discord first.
+The role must use the exact tribe name, with zero permissions and unrestricted mentions off.
+Use a public text channel with no permission overrides. Audit rejects ambiguous names and changed IDs.
+Unlinking preserves the tribe, existing member choices, role and room.
+
+Both mobile builds package [TribeChannels.json](ios/HackDifferent/Community/TribeChannels.json).
+Commit directory changes with the mobile apps and rebuild both platforms. Keep the
+[pinned tribe guide](https://discord.com/channels/1559605630417764485/1559622022705717300/1585198604090605590)
+in sync when the directory changes. The [Hacky guide](https://discord.com/channels/1559605630417764485/1559605631223079015/1585198601636946110)
+covers command visibility. Moderators assign public Discord roles on request.
+
+In Chat, **My tribes only** loads the signed-in member's choices to filter the five Discord shortcuts locally.
+Opening a topic hands off to Discord. No membership is published to Discord. Searching by event also
+finds its native venue chat. Venue and regional chat stay in the app, with a Discord handoff for mirrored rooms.
