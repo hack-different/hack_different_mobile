@@ -12,9 +12,9 @@ enum AppFeatures {
     /// would start a purchase it can't finish. Tickets sold by organizers still open their own sites.
     static let inAppPasses = false
 
-    /// Opening a private event with the code at its door (the Events tab's key button and door links). Off until the
-    /// API's `enterDoorCode` is live: an older API refuses every code. The rest of the feature is ready behind it.
-    static let doorCodes = false
+    /// Opening a private event with the code at its door (the Events tab's key button and door links). Needs an API
+    /// with `enterDoorCode`; an older one refuses the call, and the app says door codes aren't available yet.
+    static let doorCodes = true
 
     static let termsURL = URL(string: "https://audiencekit.com/terms/")!
     static let privacyURL = URL(string: "https://audiencekit.com/privacy/")!
