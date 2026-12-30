@@ -78,4 +78,9 @@ struct HackDifferentTests {
         let paid = Money(cents: 2500, currency: "usd")
         #expect(paid.formattedAmount.contains("25"))
     }
+
+    @Test("The app's own accent color is Hack Different's, for before branding loads or offline")
+    func accentColorIsSet() {
+        #expect(Bundle(for: AppModel.self).object(forInfoDictionaryKey: "NSAccentColorName") as? String == "AccentColor")
+    }
 }
