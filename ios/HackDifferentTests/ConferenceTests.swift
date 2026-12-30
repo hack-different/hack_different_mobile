@@ -184,4 +184,20 @@ struct ConferenceTests {
         #expect(model.doorLinkError == nil)
         #expect(model.eventsPath.isEmpty)
     }
+
+    @Test("Door codes are on: the app's own door link is taken, and other links are left alone")
+    @MainActor
+    func doorLinks() async throws {
+        let model = AppModel(credentialStore: InMemoryCredentialStore())
+        await model.open(try #require(URL(string: "hackdifferent://event/AbCd3fGh")))
+        #expect(model.waitingDoorCode == nil)
+        await model.open(try #require(URL(string: "hackdifferent://door/AbCd3fGh")))
+        #expect(model.waitingDoorCode == "AbCd3fGh")
+    }
+
+    @Test("A right code that shows no event says why")
+    func unopenedDoor() {
+        #expect(DoorError(unopened: DoorEntry(event: nil, venue: nil, needsLocation: true)) == .notThere)
+        #expect(DoorError(unopened: DoorEntry(event: nil, venue: nil, needsLocation: false)) == .nothingOn)
+    }
 }

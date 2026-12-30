@@ -187,7 +187,7 @@ public final class AppModel {
             try await location.checkIn()
             entry = try await enterDoorCode(code)
         }
-        guard let event = entry.event else { throw DoorError.notThere }
+        guard let event = entry.event else { throw DoorError(unopened: entry) }
         eventsPath = [ConferenceEvent(EventSummary(id: event.id, name: event.name))]
         selectedTab = .events
     }
@@ -222,11 +222,17 @@ public final class AppModel {
 
 /// Why a door code that the API took didn't open anything.
 enum DoorError: LocalizedError {
-    case notThere, unavailable
+    case notThere, nothingOn, unavailable
+
+    /// Why a right code showed no event: it still needs them there, or its event is over.
+    init(unopened entry: DoorEntry) {
+        self = entry.needsLocation ? .notThere : .nothingOn
+    }
 
     var errorDescription: String? {
         switch self {
         case .notThere: "This event only opens for people who are there. Try the code again at the door."
+        case .nothingOn: "Nothing is on there right now."
         case .unavailable: "Door codes aren't available yet."
         }
     }
